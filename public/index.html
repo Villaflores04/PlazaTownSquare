@@ -1441,7 +1441,7 @@ const cur=()=>sceneOf(me.scene);
 /* world layer renders at 1 pixel per CSS pixel (pixel art scales up crisply); text layer renders at full device resolution */
 const cv=$('#cv'),ui=$('#ui'),wctx=cv.getContext('2d',{alpha:false}),uctx=ui.getContext('2d');let ctx=wctx,cw=0,chh=0,dpr=1,scale=2;
 let AP=1;
-const SET=Object.assign({hud:false,mus:2,sfx:2,amb:2,time:'auto',wx:'auto',fps:60,fx:'auto',zoom:1.3,showFps:false},ls.get('plaza.settings',{}));if(SET.v!==2){SET.zoom=1.3;SET.v=2;ls.set('plaza.settings',SET)}
+const SET=Object.assign({hud:false,mus:2,sfx:2,amb:2,time:'auto',wx:'auto',fps:60,fx:'auto',zoom:1.3,showFps:false},ls.get('plaza.settings',{}));SET.time='auto';SET.tOff=0;SET.wx='auto';if(SET.v!==2){SET.zoom=1.3;SET.v=2;ls.set('plaza.settings',SET)}
 const FX_NAMES=['off','low','medium','high','ultra'];let autoLvl=1,autoCap=3,devTier=2,autoBad=0,autoGood=0;const fxName=()=>SET.fx==='auto'?FX_NAMES[autoLvl]:SET.fx;
 const saveSet=()=>ls.set('plaza.settings',SET);
 let RS=1,ZC=2,HIRES_OFF=false,hiresBad=0;
@@ -1550,7 +1550,7 @@ function update(dt){
   if(fade>0)fade=Math.max(0,fade-dt*2.5);
   const now=performance.now(),ptg=petTag(),key=`${ptg},${me.z?1:0},${me.scene},${(me.x/T).toFixed(2)},${(me.y/T).toFixed(2)},${me.d},${me.m},${me.sit?(me.sit.bed?2:1):0}`;
   if(room&&entered&&key!==lastKey&&now-lastSent>80){lastSent=now;lastKey=key;
-    room.presence({p:{sc:me.scene,x:+(me.x/T).toFixed(2),y:+(me.y/T).toFixed(2),d:me.d,m:me.m?1:0,s:me.sit?(me.sit.bed?2:1):0,z:me.z?1:0},n:nick,c:color,o:outfit,pt:ptg,mt:me.mount||'',mm:me.mm|0,u:myId||'',jt:WORLD.jt||0}).catch(()=>{})}
+    room.presence({p:{sc:me.scene,x:+(me.x/T).toFixed(2),y:+(me.y/T).toFixed(2),d:me.d,m:me.m?1:0,s:me.sit?(me.sit.bed?2:1):0,z:me.z?1:0},n:nick,c:color,o:outfit,pt:ptg,mt:me.mount||'',mm:me.mm|0,u:myId||'',jt:WORLD.jt||0,wk:WORLD.keeper&&WORLD.ready?Math.round(worldNow()):0}).catch(()=>{})}
 }
 function hears(r){return r.sc===me.scene&&(Math.hypot(r.x-me.x,r.y-me.y)<=HEAR||onStage(r.sc,r.x,r.y))}
 function onPeers(list){
@@ -1562,7 +1562,7 @@ function onPeers(list){
     if(r.sc&&r.sc!==sc){r.x=pos.x*T;r.y=pos.y*T}
     {const ns=!!pos.s;if(ns!==!!r.s){if(ns)r.sitAt=performance.now();else r.standAt=performance.now()}if(typeof pr.wv==='number'&&pr.wv!==r.wvAt){if(r.wvAt!==undefined)r.wv=performance.now();r.wvAt=pr.wv}}
     Object.assign(r,{sc,tx:pos.x*T,ty:pos.y*T,d:(pos.d|0)%4,m:!!pos.m,z:pos.z===1?1:0,s:pos.s===2?2:pos.s?1:0,n,c:safeColor(pr.c),v:pr.v===1,vs:pr.vs===1,pt:typeof pr.pt==='string'?pr.pt.slice(0,22):'',mt:['sarimanok','minokawa','magindara','sigbin','bakunawa'].includes(pr.mt)?pr.mt:'',mm:[0,1,2].includes(pr.mm)?pr.mm:0,uid:typeof pr.u==='string'&&/^[\w-]{1,80}$/.test(pr.u)?pr.u:''});{const no=cleanOutfit(pr.o);if(no){const k=JSON.stringify(no);if(k!==r.ok){r.ok=k;r.outfit=no}}else if(!r.outfit)r.outfit=defaultOutfit(n+p.peer,r.c)}
-    r.jt=typeof pr.jt==='number'&&pr.jt>0?pr.jt:0;if(typeof pr.wk==='number'&&pr.wk!==r.wk){r.wk=pr.wk;r.wkAt=Date.now()}
+    r.jt=typeof pr.jt==='number'&&pr.jt>0?pr.jt:0;if(typeof pr.wk==='number'&&pr.wk>0&&pr.wk!==r.wk){r.wk=pr.wk;r.wkAt=Date.now()}
     const sy=pr.say;if(sy&&sy.at!==r.lastSay){r.lastSay=sy.at;const t=String(sy.t||'').slice(0,120);if(t){r.say=t;r.sayTime=performance.now();if(entered&&hears(r)){sfx('chat')}if(entered&&hears(r))addLog(onStage(r.sc,r.x,r.y)?n+' · stage':n,t)}}}
   for(const k of [...others.keys()])if(!seen.has(k)){others.delete(k);if(typeof voiceDrop==='function')voiceDrop(k)}
   setNet();
@@ -1711,7 +1711,7 @@ function worldTick(){if(!entered)return;const now=Date.now();if(!WORLD.jt){WORLD
   if(!WORLD.ready){/* alone: wait briefly for other players and the saved clock, then take over */
     if(db&&!WORLD.docs&&now-WORLD.since<4000)return;if(room&&!connected&&now-WORLD.since<4000)return;if(now-WORLD.since<1500)return;
     worldLoad();WORLD.ready=true;WORLD.lastCast=0}
-  if(room&&now-WORLD.lastCast>5000){WORLD.lastCast=now;room.presence({jt:WORLD.jt,wk:Math.round(worldNow())}).catch(()=>{})}
+  if(room&&now-WORLD.lastCast>5000){WORLD.lastCast=now;lastKey=''}/* forces a fresh position update that carries the clock */
   if(now-WORLD.lastSave>30000)worldSave()}
 setInterval(worldTick,500);
 addEventListener('pagehide',()=>{if(WORLD.keeper&&WORLD.ready)worldSave()});
@@ -8340,11 +8340,8 @@ function settingsView(keep){const sh=document.querySelector('section.sheet'),was
   const cyc=Math.floor((((worldNow()%DAY_MS)/DAY_MS)*10));
   const kids=[h('h2',{id:'sheetTitle',text:'Settings'}),h('p',{className:'sub',text:'Saved on this device.'}),
     sec('sun','World',
-      row('Time of day',clockStr(targetT())+' · '+phaseName(targetT()),h('div',{className:'chips seg',role:'group'},TIME_OPTS.map(([v,l])=>h('button',{type:'button',className:'chip',
-          'aria-pressed':String(v==='auto'?SET.time==='auto':SET.time==='own'&&phaseName(targetT())===l),text:v==='auto'?'Town clock':l,
-          on:{click:()=>{if(v==='auto'){SET.time='auto';SET.tOff=0}else{SET.time='own';SET.tOff=(TIME_T[v]-(worldNow()%DAY_MS)/DAY_MS+1)%1}saveSet();settingsView(true)}}}))),
-        SET.time==='auto'?'Day turns to night and back every 10 minutes, the same for everyone in town. The town clock pauses while nobody is online.':'Your clock jumped to the time you picked and keeps running from there. Tap Town clock to match everyone again.'),
-      row('Weather',WXN[wxName()],seg('wx',WX_OPTS),SET.wx==='auto'?'Changes every few minutes, the same for everyone in town.':'Weather is fixed for you only.')),
+      row('Time of day',clockStr(targetT())+' · '+phaseName(targetT()),null,'Day turns to night and back every 10 minutes, the same for everyone in town. The town clock pauses while nobody is online.'),
+      row('Weather',WXN[wxName()],null,'Changes every few minutes, the same for everyone in town.')),
     sec('sound','Sound',
       row('Music',null,seg('mus',[[0,'Off'],[1,'Low'],[2,'Medium'],[3,'High']],auVol),'Calm town tunes that turn soft and slow after sunset.'),
       row('Sound effects',null,seg('sfx',[[0,'Off'],[1,'Low'],[2,'Medium'],[3,'High']],auVol),'Footsteps, doors, benches, chat pops and chimes.'),
@@ -8648,7 +8645,7 @@ addEventListener('pointerup',e=>{if(!entered||e.target.closest('button,input,tex
   doWave(hit.me?null:hit.e)});
 
 $('#joinForm').addEventListener('submit',e=>{e.preventDefault();const v=$('#nick').value.trim().slice(0,16);if(!v)return;nick=v;if(!outfit)outfit=defaultOutfit(nick,color);ls.set('plaza.outfit',outfit);ls.set('plaza.nick',nick);ls.set('plaza.color',color);
-  $('#join').hidden=true;entered=true;
+  $('#join').hidden=true;entered=true;if(!WORLD.jt){WORLD.jt=WORLD.since=Date.now()}
   const back=lastSpot();if(back){goScene(back.sc,back.x,back.y,back.d);setNet();addLog('Plaza',`Welcome back, ${nick}! You are right where you left off.`,true)}
   else{goScene('h',(6.4+Math.random()*1.2)*T,8.6*T,3);setNet();addLog('Plaza',`Welcome, ${nick}! Change your look at the Dressing Room, east of the fountain.`,true)}});
 /* ---------- resume where you left off: the last safe spot is saved on this device ---------- */
