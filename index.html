@@ -1234,7 +1234,7 @@ function sprite(o){let sp=spriteWM.get(o);if(sp)return sp;const key=JSON.stringi
 
 const canRide=s=>isOutdoor(s)||!!(MSC[s.id]&&MSC[s.id].ride)||/^m[123]$/.test(s.id);
 function mountLegend(id){if(!LG_TEST&&!hasStone(id)){toast('🔒 Not tamed yet','Bring a legendary treasure to the Dambana ng Diwata on the Peak.');return}if(!canRide(cur())){toast('Outdoors only','Legendary mounts can only be ridden outside.');return}if(me.sit)standUp();me.mount=id;me.mm=0;me.d=2;MALT.delete('me');const L=LEGENDS.find(q=>q.id===id);closeSheet();try{sfx('sit')}catch(e){}toast(`Riding ${L?L.n:'legend'}`,BIRD_MOUNT[id]?'Tap Fly to take off (or press R). Tap Dismount to get off.':'Tap Run to go 1.5× faster (or press R). Tap Dismount to get off.');mountBtn()}
-function dismount(quiet){if(!me.mount)return;const _pid=me.mount;if(!quiet&&me.scene==='deep'){toast('You need your Axolotl','You cannot breathe down here without its glow. Surface first, or swim to the Kataw town.');return}if(!quiet&&SWIM_SC.has(me.scene)&&at(cur(),Math.floor(me.x/T),Math.floor(me.y/T))===2){toast('Still in the water','Swim back to the shore before you get off.');return}if(!quiet&&(me.mm|0)===2&&overWater()){toast('No place to land here','Fly over land before you get off.');return}const L=LEGENDS.find(q=>q.id===me.mount);me.mount=null;me.mm=0;lgOnDismount(_pid);setTimeout(mountBtn,0);lastKey='';if(!quiet)toast('Dismounted',`${L?L.n:'Your mount'} rests for now.`);else toast('Mount waits outside',`${L?L.n:'Your mount'} cannot come indoors.`)}
+function dismount(quiet){if(!me.mount)return;const _pid=me.mount;if(!quiet&&(me.scene==='deep'||RM_WET.has(me.scene))){toast('You need your Axolotl','You cannot breathe down here without its glow. Surface first, or swim to the Kataw town.');return}if(!quiet&&SWIM_SC.has(me.scene)&&at(cur(),Math.floor(me.x/T),Math.floor(me.y/T))===2){toast('Still in the water','Swim back to the shore before you get off.');return}if(!quiet&&(me.mm|0)===2&&overWater()){toast('No place to land here','Fly over land before you get off.');return}const L=LEGENDS.find(q=>q.id===me.mount);me.mount=null;me.mm=0;lgOnDismount(_pid);setTimeout(mountBtn,0);lastKey='';if(!quiet)toast('Dismounted',`${L?L.n:'Your mount'} rests for now.`);else toast('Mount waits outside',`${L?L.n:'Your mount'} cannot come indoors.`)}
 /* a rider on a legendary mount: the mount faces the way you go (down=front, up=back, left/right=side), you sit in its saddle */
 const BIRD_MOUNT={sarimanok:1,minokawa:1},MALT=new Map();
 /* the pose of a mount right now: mode 0 walk, 1 run, 2 fly (birds). Running plays the walk cycle 1.8x faster; flying birds rise/land smoothly (alt 0..1) */
@@ -1355,7 +1355,7 @@ function update(dt){
   if(me.sit&&l>.3)standUp();
   me.m=entered&&!me.sit&&l>0.01;
   if(me.m){if(l>1){vx/=l;vy/=l}
-    const SP=SPEED*spdMul()*(me.mount&&(me.mm|0)>0?1.5:1),BL=(x,y)=>me.z&&s.id==='p'?upBlocked(x,y):s.id==='b5'&&minoFlying()?(x<4||x>s.w*T-4||y<-2||y>s.h*T-6):skyborne()||axoSwim()?flyBlocked(s,x,y):blocked(s,x,y),nx=me.x+vx*SP*dt;if(!BL(nx,me.y))me.x=nx;
+    const SP=SPEED*spdMul()*(me.mount&&(me.mm|0)>0?1.5:1),BL=(x,y)=>me.z&&s.id==='p'?upBlocked(x,y):s.id==='b5'&&minoFlying()?(x<4||x>s.w*T-4||y<-2||y>s.h*T-6):skyborne()||axoSwim()?flyBlocked(s,x,y):(blocked(s,x,y)||rmHB(s,x,y)),nx=me.x+vx*SP*dt;if(!BL(nx,me.y))me.x=nx;
     else if(me.z&&s.id==='p'&&[-1.2,1.2].some(d=>!upBlocked(nx,me.y+d)&&(me.y+=d,me.x=nx,true))){}
     else if(s.id==='o'&&vx>.3&&me.x>42.3*T&&me.y>14.6*T&&me.y<17.4*T){goScene('p',...PK_IN,2);return}
     else if(s.id==='p'&&vx<-.3&&me.x<1.2*T&&me.y>14.6*T&&me.y<17.4*T){goScene('o',...TOWN_FROM_PARK,1);return}
@@ -1397,7 +1397,7 @@ function onPeers(list){
   const seen=new Set();
   for(const p of list){if(p.sameTab){VOICE.myPeer=p.peer;continue}const pr=p.presence||{},pos=pr.p;
     if(!pos||typeof pos.x!=='number'||typeof pos.y!=='number')continue;seen.add(p.peer);
-    let r=others.get(p.peer);const n=String(pr.n||'Visitor').slice(0,16),sc=['o','h','b','r','c','p','s','m','mh','bt','b1','b2','b3','b4a','b5','m1','m2','m3','al','sea','bir','sky','ilalim','deep','kataw'].includes(pos.sc)||/^(l|ih|ib|ic|ik):[\w-]{1,80}$/.test(String(pos.sc))?pos.sc:'h';
+    let r=others.get(p.peer);const n=String(pr.n||'Visitor').slice(0,16),sc=['o','h','b','r','c','p','s','m','mh','bt','b1','b2','b3','b4a','b5','m1','m2','m3','al','sea','bir','sky','ilalim','deep','kataw'].includes(pos.sc)||RM_IDS.has(pos.sc)||/^(l|ih|ib|ic|ik):[\w-]{1,80}$/.test(String(pos.sc))?pos.sc:'h';
     if(!r){r={x:pos.x*T,y:pos.y*T,anim:0,lastSay:pr.say&&pr.say.at,say:'',sayTime:0};others.set(p.peer,r);if(entered)addLog('Plaza',`${n} arrived`,true)}
     if(r.sc&&r.sc!==sc){r.x=pos.x*T;r.y=pos.y*T}
     {const ns=!!pos.s;if(ns!==!!r.s){if(ns)r.sitAt=performance.now();else r.standAt=performance.now()}if(typeof pr.wv==='number'&&pr.wv!==r.wvAt){if(r.wvAt!==undefined)r.wv=performance.now();r.wvAt=pr.wv}}
@@ -1459,7 +1459,7 @@ function findTarget(){
   if(!entered)return null;
   if(FST.st)return{kind:'fish',label:FST.st==='cast'?'Stop':'Reel!'};
   if(me.sit)return{kind:'stand',label:me.sit.bed?'Get up':'Stand up'};
-  if(me.mount){const mt=!skyborne()&&MSC[me.scene]&&MSC[me.scene].target&&MSC[me.scene].target();if(mt&&mt.kind!=='legend'&&mt.kind!=='mine'&&mt.kind!=='mcart')return mt;if(wayNear())return{kind:'tele',label:'Teleport'};return{kind:'dismount',label:'Dismount'}}
+  if(me.mount){{const rg=rmGlobalTarget();if(rg)return rg}const mt=!skyborne()&&MSC[me.scene]&&MSC[me.scene].target&&MSC[me.scene].target();if(mt&&mt.kind!=='legend'&&mt.kind!=='mine'&&mt.kind!=='mcart')return mt;if(wayNear())return{kind:'tele',label:'Teleport'};return{kind:'dismount',label:'Dismount'}}
   if(DECO.on&&inOwnHouse())return decoTarget();
   {const tl=trophyLook();if(tl)return tl}
   if(me.scene==='p'){if(canopyBusy())return{kind:'busy',label:'…'};const bt=bugTarget();if(bt)return bt;const pt=playTarget();if(pt)return pt;const ct=canopyTarget();if(ct)return ct;if(me.z)return null}
@@ -1468,6 +1468,7 @@ function findTarget(){
   let best=null,bd=20;for(const n of notes){if((n.sc||'o')!==me.scene)continue;const d=Math.hypot(me.x-n.x*T,me.y-n.y*T);if(d<bd){bd=d;best=n}}
   if(best)return{kind:'note',note:best,label:'Read note'};
   const b=benchNear();if(b)return{kind:'bench',bench:b,label:b.ham?'Lie down':b.bed?'Sleep':'Sit'};
+  {const rg=rmGlobalTarget();if(rg)return rg}
   if(wayNear())return{kind:'tele',label:'Teleport'};
   {const n=npcNear();if(n)return{kind:'npc',npc:n,label:'Talk'}}
   {const ft=forageTarget();if(ft)return ft}
@@ -2552,7 +2553,7 @@ function drawFishing(t){if(!FST.st)return;const now=performance.now(),k=FST.st==
 
 /* ---- villagers ---- */
 function npcNear(){if(me.z)return null;for(const n of NPCS)if((n.sc||'c')===me.scene&&Math.hypot(me.x-n.talk[0],me.y-n.talk[1])<26)return n;return null}
-function npcView(n){if(n.sc==='ilalim')return ilmNpcView(n);if(n.sc==='kataw')return katNpcView(n);if(['dayang','amir','laila','kaloy'].includes(n.k))return birNpcView(n);if(['tala','hangin','bagwis','amihan','liwayway'].includes(n.k))return skyNpcView(n);if(n.k==='food')return foodView(n);if(n.k==='mfish')return mSellView(n,['fish'],'🐟','#3f7fb8','Fish stall · pays more than anyone',['Ay, fresh catch! Today I pay better than the beach, suki.','Bring me fish from the beach or the river. Check the board, some fish pay double today!']);if(n.k==='mveg')return mSellView(n,['forage','farm'],'🥬','#4f9a3a','Vegetables & fruit · buys forage and crops',['Ang ganda! Crops, fruit, herbs, mushrooms… I buy them all.','Bring me crops from your farm, or mangoes, herbs and mushrooms from Sangandaan. I pay more than Mang Pido!']);if(n.k==='mseed')return seedView(n);if(n.k==='mbread')return breadView(n);if(n.k==='mtailor')return tailorView(n);if(n.k==='mfurn')return furnView(n);if(n.k==='berto')return bertoView(n);if(n.k==='andoy')return andoyView(n);if(n.k==='lando')return landoView(n);if(n.k==='mimi')return mimiView(n);if(n.k==='megg')return eggView(n);if(n.k==='msari')return sariView(n);if(n.k==='pido')return pidoView(n);if(n.k==='bug')return bugView(n);const w=wal(),av=n.k==='isko'?'🎣':n.k==='fish'?'🐟':'🪝';
+function npcView(n){if(n.rm)return rmNpcView(n);if(n.sc==='ilalim')return ilmNpcView(n);if(n.sc==='kataw')return katNpcView(n);if(['dayang','amir','laila','kaloy'].includes(n.k))return birNpcView(n);if(['tala','hangin','bagwis','amihan','liwayway'].includes(n.k))return skyNpcView(n);if(n.k==='food')return foodView(n);if(n.k==='mfish')return mSellView(n,['fish'],'🐟','#3f7fb8','Fish stall · pays more than anyone',['Ay, fresh catch! Today I pay better than the beach, suki.','Bring me fish from the beach or the river. Check the board, some fish pay double today!']);if(n.k==='mveg')return mSellView(n,['forage','farm'],'🥬','#4f9a3a','Vegetables & fruit · buys forage and crops',['Ang ganda! Crops, fruit, herbs, mushrooms… I buy them all.','Bring me crops from your farm, or mangoes, herbs and mushrooms from Sangandaan. I pay more than Mang Pido!']);if(n.k==='mseed')return seedView(n);if(n.k==='mbread')return breadView(n);if(n.k==='mtailor')return tailorView(n);if(n.k==='mfurn')return furnView(n);if(n.k==='berto')return bertoView(n);if(n.k==='andoy')return andoyView(n);if(n.k==='lando')return landoView(n);if(n.k==='mimi')return mimiView(n);if(n.k==='megg')return eggView(n);if(n.k==='msari')return sariView(n);if(n.k==='pido')return pidoView(n);if(n.k==='bug')return bugView(n);const w=wal(),av=n.k==='isko'?'🎣':n.k==='fish'?'🐟':'🪝';
   const head=(sub)=>h('div',{className:'phead'},h('span',{className:'pav',style:'background:#3f7fa8',text:av}),h('div',{},h('h2',{id:'sheetTitle',text:n.name}),h('p',{className:'sub',text:sub})));
   const coins=()=>h('p',{className:'coinrow',text:`🪙 ${w.coins} coins · 🪱 ${invCount('bait')} bait · 🎣 ${RODS[w.rod].n} · 🎒 ${w.inv.length}/${w.cap}`});
   if(n.k==='isko'){let msg;
@@ -5750,7 +5751,7 @@ function wmAtlas(){if(WMA)return WMA;const ids=Object.keys(WML),sc=id=>id==='l'?
   /* names */
   g.font='700 12px Georgia, serif';for(const id of ids){const s=sc(id),[X,Y]=P(id,s.w/2,id==='c'?s.h-2.4:1.9),t=WMI[id][0],w=g.measureText(t).width+12;g.fillStyle='rgba(40,25,10,.35)';g.fillRect(X-w/2+2,Y-8,w,17);g.fillStyle='#fbf3dc';g.fillRect(X-w/2,Y-10,w,17);g.strokeStyle='#8a6a42';g.strokeRect(X-w/2+.5,Y-9.5,w-1,16);g.fillStyle='#3a2414';g.fillText(t,X,Y-1)}
   g.textAlign='left';g.textBaseline='alphabetic';WMA={c,x0,y0,W,H,P};return WMA}
-function wmWhere(sc,x,y){if(!sc)return null;let m;if(m=/^(l|ih|ib|ic|ik):/.exec(sc)){if(m[1]==='l')return['l',x/T,y/T];const d=LDOORS.find(q=>q.k===m[1]);return['l',d.x/T,d.y/T]}
+function wmWhere(sc,x,y){if(!sc)return null;if(RM_PARENT[sc])return wmWhere(RM_PARENT[sc],x,y);let m;if(m=/^(l|ih|ib|ic|ik):/.exec(sc)){if(m[1]==='l')return['l',x/T,y/T];const d=LDOORS.find(q=>q.k===m[1]);return['l',d.x/T,d.y/T]}
   if(/^m[123]$/.test(sc))return['b2',9.2,4.6];if(sc==='mh')return['m',17.5,10.2];if(sc==='b4c')return['b4b',13,4.6];if(sc==='h')return['o',OUT_AT[0]/T,OUT_AT[1]/T];if(sc==='r')return['o',REG_OUT[0]/T,REG_OUT[1]/T];if(sc==='b')return['o',SHOP_OUT[0]/T,SHOP_OUT[1]/T];
   if(sc==='sky')return['b5',13,3];if(sc==='ilalim')return['b2',9.2,4.6];if(sc==='deep'||sc==='kataw')return wmWhere('sea',32*16,4*16);if(sc==='sea'||sc==='bir')return WML.c?['c',18,26.5]:['o',22,30];if(WML[sc])return[sc,x/T,y/T];return['o',22,16]}
 let WMV=null,WM_RAF2=0;
@@ -6557,7 +6558,7 @@ function isleAct(tg){const o=tg.spot;if(!isleReady(o)){toast('Nothing here yet',
   let id=o.it;if(id==='kabibe'&&Math.random()<.1)id='perlas';
   if(!invAdd(id,1)){toast('Bag full','Make room in your bag first.');return}
   const m=isleCdMap();m[o.id]=Date.now();ls.set('plaza.isle',m);saveW();try{sfx(id==='perlas'?'ann':'pick')}catch(e){}
-  toast(`${ITEMS[id].e} ${ITEMS[id].n}`,id==='perlas'?'A pearl was hiding inside the shell! Very rare.':ITEMS[id].cat==='sky'?'Added to your bag. Sell sky goods to Tala in Kalangitan.':ITEMS[id].cat==='ilalim'?'Added to your bag. Sell cave goods to Liwanag in Ilalim.':ITEMS[id].cat==='deep'?'Added to your bag. Sell sea-floor goods to Ate Perla in Bayan ng Kataw.':'Added to your bag. Sell island goods to Aling Dayang in Isla Biringan.')}
+  toast(`${ITEMS[id].e} ${ITEMS[id].n}`,id==='perlas'?'A pearl was hiding inside the shell! Very rare.':RM_SELL[ITEMS[id].cat]?'Added to your bag. '+RM_SELL[ITEMS[id].cat]:ITEMS[id].cat==='sky'?'Added to your bag. Sell sky goods to Tala in Kalangitan.':ITEMS[id].cat==='ilalim'?'Added to your bag. Sell cave goods to Liwanag in Ilalim.':ITEMS[id].cat==='deep'?'Added to your bag. Sell sea-floor goods to Ate Perla in Bayan ng Kataw.':'Added to your bag. Sell island goods to Aling Dayang in Isla Biringan.')}
 function drawIsleSpot(t,o){if(!isleReady(o))return;const x=o.x*T,y=o.y*T,b=Math.sin(t/400+o.x)*.6;
   ctx.fillStyle='rgba(0,0,0,.25)';ctx.beginPath();ctx.ellipse(x,y+1,4,1.4,0,0,6.283);ctx.fill();
   if(o.it==='niyog'){ctx.fillStyle='#2a1a0e';ctx.beginPath();ctx.arc(x,y-3,3.6,0,6.283);ctx.fill();ctx.fillStyle='#6a9a2a';ctx.beginPath();ctx.arc(x,y-3,3,0,6.283);ctx.fill();ctx.fillStyle='#9ac84a';ctx.fillRect(x-2,y-5,2,1.5)}
@@ -7673,6 +7674,910 @@ function katNpcView(n){if(n.k==='perla')return mSellView(n,['deep','island'],'�
 const SC_USED={};
 const UNBAKE={sea:()=>{seaReady=false},bir:()=>{birReady=false},sky:()=>{skyReady=false},ilalim:()=>{ilmReady=false},deep:()=>{deepReady=false},kataw:()=>{katReady=false}};
 setInterval(()=>{const now=performance.now(),here=sceneKey(me.scene);SC_USED[here]=now;for(const k in UNBAKE){if(k===here||!SC[k])continue;const u=SC_USED[k];if(u&&now-u>180000&&SC[k].cv.width>1){UNBAKE[k]();SC[k].cv.width=1;SC[k].cv.height=1;delete SC_USED[k]}}},20000);
+
+/* =====================================================================
+   LEGEND REALMS ENGINE
+   Every legendary realm is made of wide maps built from a short description (rmDefine):
+   ground kinds, raised ground (height 0-3), stairs, one-way ledges, bridges, buildings,
+   lamps, trees, gather spots, people, teleport stones and exits to the next map.
+   Raised ground: a higher area shows a cliff face below it (one tile per level).
+   You can only change level on stairs; ledges let you hop down. Water or light flowing
+   over an edge becomes a waterfall automatically.
+   ===================================================================== */
+const RM={},RM_IDS=new Set(),RM_NAME={},RM_PARENT={},RM_WET=new Set(),RM_READY={},RMX={hop:null,seen:ls.get('plaza.rmseen',{})};
+const K_GROUND=0,K_PATH=1,K_LIQ=2,K_PLAZA=3,K_G2=4,K_BRIDGE=5,K_WALL=8,K_VOID=9;
+SOLID.add(40);SOLID.add(42);
+/* ---------- building the map from its description ---------- */
+function rmWob(dx,dy,s){const a=Math.atan2(dy,dx);return 1+.06*Math.sin(3*a+s)+.04*Math.sin(5*a+s*1.7)}
+function rmBuild(R){const W=R.w,H=R.h,N=W*H,K=new Uint8Array(N),HG=new Uint8Array(N);const[bk,bh]=R.base||[K_VOID,0];K.fill(bk);HG.fill(bh);
+  const set=(x,y,k,h)=>{if(x<0||y<0||x>=W||y>=H)return;const i=y*W+x;if(k!=null)K[i]=k;if(h!=null)HG[i]=h};
+  for(const op of R.ops||[]){const t=op[0];
+    if(t==='ell'||t==='hell'||t==='kell'){const[,cx,cy,rx,ry]=op,sd=op[8]||cx*.7+cy;for(let y=Math.floor(cy-ry-2);y<=cy+ry+2;y++)for(let x=Math.floor(cx-rx-2);x<=cx+rx+2;x++){const dx=(x+.5-cx)/rx,dy=(y+.5-cy)/ry;if(Math.hypot(dx,dy)/rmWob(dx,dy,sd)>=1)continue;
+      if(t==='ell')set(x,y,op[5],op[6]);else{if(x<0||y<0||x>=W||y>=H)continue;const k0=K[y*W+x];if(k0===K_VOID||k0===K_WALL)continue;if(t==='hell')set(x,y,null,op[5]);else set(x,y,op[5],null)}}}
+    else if(t==='rect'){const[,x0,y0,x1,y1,k,h]=op;for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)set(x,y,k,h)}
+    else if(t==='hset'){const[,x0,y0,x1,y1,h]=op;for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){if(x<0||y<0||x>=W||y>=H)continue;const k0=K[y*W+x];if(k0!==K_VOID&&k0!==K_WALL)HG[y*W+x]=h}}
+    else if(t==='path'||t==='bridge'){const[,pts,wd]=op,P=pts.map(([x,y])=>[x,y]);for(let y=0;y<H;y++)for(let x=0;x<W;x++){if(segD(x+.5,y+.5,P)>wd/2)continue;const i=y*W+x,k0=K[i];
+      if(t==='path'){if(k0===K_VOID||k0===K_WALL||k0===K_LIQ||k0===K_BRIDGE||k0===K_PLAZA)continue;K[i]=op[3]==null?K_PATH:op[3]}else{K[i]=K_BRIDGE;HG[i]=op[3]}}}}
+  /* void and walls: void is the lowest thing there is, cave walls stand 3 levels high */
+  for(let i=0;i<N;i++){if(K[i]===K_VOID)HG[i]=0;if(K[i]===K_WALL)HG[i]=R.wallH||2}
+  /* cliff faces: a tile is a face when ground above it is high enough to hang down over it */
+  const FACE=new Uint8Array(N),SRC=new Uint8Array(N);
+  for(let x=0;x<W;x++){let M=-1,src=0;for(let y=0;y<H;y++){const i=y*W+x,h=HG[i],k=K[i];
+    if(M-h>=y&&k!==K_BRIDGE&&src>h){FACE[i]=1;SRC[i]=src;continue}
+    if(k!==K_BRIDGE&&y+h>=M){M=y+h;src=h}}}
+  const STLO=new Int8Array(N).fill(-1),LEDGE=new Uint8Array(N);
+  const findTop=(x,y)=>{y=Math.max(0,Math.min(H-1,Math.round(y)));for(let d=0;d<=10;d++)for(const r of[y-d,y+d]){if(r<0||r>=H||!FACE[r*W+x])continue;let t=r;while(t>0&&FACE[(t-1)*W+x])t--;return t-1}return -1};
+  for(const[x0,yA,w]of R.stairs||[]){const yTop=findTop(x0,yA);if(yTop<0){console.warn('rm stairs: no cliff at',R.id,x0,yA);continue}for(let x=x0;x<x0+w;x++){const hi=HG[yTop*W+x];let y=yTop+1;while(y<H&&FACE[y*W+x]){const i=y*W+x;FACE[i]=0;STLO[i]=HG[i];HG[i]=hi;y++}const lo=y<H?HG[y*W+x]:0;for(let yy=yTop+1;yy<y;yy++)STLO[yy*W+x]=lo}}
+  for(const[x0,x1,yA]of R.ledges||[])for(let x=x0;x<=x1;x++){const yTop=findTop(x,yA);if(yTop<0)continue;let y=yTop+1;while(y<H&&FACE[y*W+x]){LEDGE[y*W+x]=1;y++}}
+  /* the walking map */
+  const s=R.s;for(let i=0;i<N;i++){const k=K[i];s.map[i]=FACE[i]?(LEDGE[i]?42:40):k===K_VOID||k===K_WALL?26:k===K_LIQ?2:k===K_PATH||k===K_BRIDGE||k===K_PLAZA?1:0;if(STLO[i]>=0)s.map[i]=1}
+  Object.assign(R,{K,HG,FACE,SRC,STLO,LEDGE});s.rm=R;s.hgt=HG;
+  /* buildings, lamps and trees take up their tiles */
+  R.ents=[];R.lights=[];R.holes=[];
+  for(const p of R.props||[]){const[key,x,y,v]=p,P=rmProp(R.realm,key,v|0);if(!P){console.warn('rm prop?',R.realm,key);continue}
+    if(P.foot){const[a,b,c,d]=P.foot;for(let yy=y+b;yy<=y+d;yy++)for(let xx=x+a;xx<=x+c;xx++)if(xx>=0&&yy>=0&&xx<W&&yy<H&&s.map[yy*W+xx]!==40)s.map[yy*W+xx]=26}
+    const X=x*T+(P.ox||0),BY=(y+(P.by==null?1:P.by))*T-(P.lift||0);
+    R.ents.push({P,v:v|0,X,BY,y:BY-1+(P.dy||0),k:key,tx:x,ty:y});
+    for(const L of P.light||[])R.lights.push([x*T+L[0],y*T+L[1],L[2],L[3],L[4]]);
+    for(const L of P.hole||[])R.holes.push([x*T+L[0],y*T+L[1],L[2],L[3]])}
+  /* scatter trees, rocks and flowers on open ground, away from paths, people and exits */
+  const busy=new Uint8Array(N);const mark=(x,y,r)=>{for(let yy=y-r;yy<=y+r;yy++)for(let xx=x-r;xx<=x+r;xx++)if(xx>=0&&yy>=0&&xx<W&&yy<H)busy[yy*W+xx]=1};
+  for(const e of R.ents)mark(e.tx,e.ty,2);for(const n of R.npcs||[])mark(Math.floor(n.x),Math.floor(n.y),2);for(const o of R.spots||[])mark(Math.floor(o[0]),Math.floor(o[1]),1);if(R.way)mark(R.way[0],R.way[1],2);if(R.spawn)mark(Math.floor(R.spawn[0]),Math.floor(R.spawn[1]),3);
+  for(const ex of R.exits||[]){const[x,y]=ex.at;mark(Math.floor(x),Math.floor(y),3)}
+  for(const[key,n,kinds,gap]of R.scatter||[]){let made=0;for(let i=0;i<n*40&&made<n;i++){const x=1+Math.floor(hr(i,R.seed,7101+key.length)*(W-2)),y=1+Math.floor(hr(i,R.seed+3,7102+key.length)*(H-2)),j=y*W+x;
+    if(busy[j]||s.map[j]!==0||!(kinds||[K_GROUND,K_G2]).includes(K[j]))continue;let ok=true;for(let yy=y-1;yy<=y+1&&ok;yy++)for(let xx=x-1;xx<=x+1;xx++){const q=yy*W+xx;if(xx<0||yy<0||xx>=W||yy>=H||s.map[q]===40||s.map[q]===42||STLO[q]>=0||K[q]===K_PATH||HG[q]!==HG[j]){ok=false;break}}if(!ok)continue;
+    const P=rmProp(R.realm,key,i%3);if(!P)break;mark(x,y,gap||2);made++;if(P.foot)s.map[j]=26;R.ents.push({P,v:i%3,X:x*T+(P.ox||0),BY:(y+(P.by==null?1:P.by))*T-(P.lift||0),y:(y+(P.by==null?1:P.by))*T-1,k:key,tx:x,ty:y});
+    for(const L of P.light||[])R.lights.push([x*T+L[0],y*T+L[1],L[2],L[3],L[4]]);for(const L of P.hole||[])R.holes.push([x*T+L[0],y*T+L[1],L[2],L[3]])}}
+  if(R.way){const[x,y]=R.way;s.map[y*W+x]=26;WAYS[R.id]=R.wayObj={x:x*T+8,y:y*T+14}}
+  s.door={x:-999,y:-999,x0:-999,x1:-999};
+  /* liquid tiles for shimmer, and waterfalls (liquid pouring over a face) */
+  R.liq=[];for(let i=0;i<N;i++)if(K[i]===K_LIQ)R.liq.push([i%W,(i/W)|0]);
+  R.falls=[];for(let x=0;x<W;x++)for(let y=1;y<H;y++){const i=y*W+x;if(FACE[i]&&K[(y-1)*W+x]===K_LIQ&&!FACE[(y-1)*W+x]){let n=0;while(y+n<H&&(FACE[(y+n)*W+x]||STLO[(y+n)*W+x]>=0))n++;R.falls.push([x,y,n])}}}
+
+/* ---------- walking between levels: only on stairs ---------- */
+function rmRange(R,tx,ty){if(tx<0||ty<0||tx>=R.w||ty>=R.h)return null;const i=ty*R.w+tx;if(R.FACE[i])return null;const h=R.HG[i],lo=R.STLO[i];return lo>=0?[Math.min(lo,h),Math.max(lo,h)]:[h,h]}
+function rmHB(s,x,y){const R=s.rm;if(!R||RMX.fly)return false;const f=rmRange(R,Math.floor(me.x/T),Math.floor(me.y/T));if(!f)return false;
+  for(const[px,py]of[[x-4,y-4],[x+4,y-4],[x-4,y],[x+4,y]]){const r=rmRange(R,Math.floor(px/T),Math.floor(py/T));if(!r)continue;if(r[1]<f[0]||r[0]>f[1])return true}return false}
+
+/* ---------- painting ---------- */
+const RM_BAY=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];
+function rmPaint(R){if(RM_READY[R.id])return;RM_READY[R.id]=1;const TH=RM_THEME[R.realm];if(TH.sprites)TH.sprites();
+  paint(R.s,(g,fr,pc,oval)=>{const W=R.w*32,H=R.h*32,tw=R.w,th=R.h,sd=R.seed;
+    const KK=(tx,ty)=>tx<0||ty<0||tx>=tw||ty>=th?(R.edgeK!=null?R.edgeK:R.K[Math.min(th-1,Math.max(0,ty))*tw+Math.min(tw-1,Math.max(0,tx))]):R.K[ty*tw+tx];
+    const HH=(tx,ty)=>tx<0||ty<0||tx>=tw||ty>=th?(R.edgeH!=null?R.edgeH:R.HG[Math.min(th-1,Math.max(0,ty))*tw+Math.min(tw-1,Math.max(0,tx))]):R.HG[ty*tw+tx];
+    const ST=(tx,ty)=>tx<0||ty<0||tx>=tw||ty>=th?-1:R.STLO[ty*tw+tx];
+    /* per-pixel ground kind and height, with a little wobble so edges look natural */
+    const KP=new Uint8Array(W*H),HP=new Int8Array(W*H),SP=new Uint8Array(W*H);let jx=0,jy=0,Jx=0,Jy=0;
+    for(let ay=0;ay<H;ay++)for(let ax=0;ax<W;ax++){const ty0=ay>>5,tx0=ax>>5,i=ay*W+ax;const stair=ST(tx0,ty0)>=0,below=!stair&&ST(tx0,ty0-1)>=0;
+      if(!(ax&1)){jx=(mvn(ax,ay,9,sd+1)-.5)*8;jy=(mvn(ax,ay,9,sd+2)-.5)*6;Jx=(mvn(ax,ay,26,sd+3)-.5)*30+(mvn(ax,ay,7,sd+4)-.5)*6;Jy=(mvn(ax,ay,26,sd+8)-.5)*18}
+      const tx=stair?tx0:Math.floor((ax+jx)/32),ty=stair?ty0:Math.floor((ay+jy)/32);
+      let k=KK(tx,ty),h=HH(tx,ty);if(below){k=KK(tx0,ty0);h=HH(tx0,ty0)}
+      if(!stair&&!below){const bx=Math.floor((ax+Jx)/32),by=Math.floor((ay+Jy)/32),kb=KK(bx,by);
+        if((kb===K_VOID)!==(k===K_VOID)){k=kb;h=HH(bx,by)}else if(HH(bx,by)!==h&&k!==K_PATH&&k!==K_PLAZA&&KK(bx,by)!==K_PATH&&KK(bx,by)!==K_PLAZA){h=HH(bx,by);if(kb!==K_BRIDGE)k=kb}}const kc=KK(tx0,ty0);if(kc===K_BRIDGE||k===K_BRIDGE){k=kc;h=HH(tx0,ty0)}if(stair){k=kc;h=HH(tx0,ty0)}KP[i]=k;HP[i]=h;SP[i]=stair?1:below?2:0}
+    /* face test per column: how far the ground above hangs down over this pixel */
+    const FD=new Int16Array(W*H).fill(-1),FT=new Int16Array(W*H),FS=new Uint8Array(W*H),SH=new Uint8Array(W*H);
+    for(let ax=0;ax<W;ax++){let M=-1e9,srcY=0,srcH=0,srcK=0,last=-999;for(let ay=0;ay<H;ay++){const i=ay*W+ax,h=HP[i],k=KP[i];SH[i]=Math.min(255,ay-last);
+      if(!SP[i]&&k!==K_BRIDGE&&M-h*32>ay&&srcH>h){FD[i]=ay-srcY;FT[i]=(srcH-h)*32;FS[i]=srcK;last=ay}
+      else{const reach=ay+h*32;if(k!==K_BRIDGE&&!SP[i]&&reach>=M){M=reach;srcY=ay;srcH=h;srcK=k}else if(SP[i]){M=-1e9}}}}
+    /* distance to the shore for every liquid pixel (two-pass chamfer), used for depth colours */
+    let DL=null;if(R.liq.length){DL=new Uint8Array(W*H);for(let i=0;i<W*H;i++)DL[i]=KP[i]===K_LIQ?40:0;
+      for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x;if(!DL[i])continue;let v=DL[i];if(x>0)v=Math.min(v,DL[i-1]+1);if(y>0)v=Math.min(v,DL[i-W]+1);DL[i]=v}
+      for(let y=H-1;y>=0;y--)for(let x=W-1;x>=0;x--){const i=y*W+x;if(!DL[i])continue;let v=DL[i];if(x<W-1)v=Math.min(v,DL[i+1]+1);if(y<H-1)v=Math.min(v,DL[i+W]+1);DL[i]=v}}
+    const img=g.createImageData(W,H),D=img.data,ctx2={R,KP,HP,FD,W,H,DL};
+    for(let ay=0;ay<H;ay++){for(let ax=0;ax<W;ax++){const i=ay*W+ax,o=i*4,b=RM_BAY[(ay&3)*4+(ax&3)]/16,n=mvn(ax,ay,10,sd+5)*.55+mvn(ax,ay,4,sd+6)*.3+mfh(ax,ay,sd+7)*.15;let c;
+      const k=KP[i];
+      if(FD[i]>=0){c=FS[i]===K_LIQ?TH.fall(ax,ay,FD[i],FT[i],n,b,ctx2):TH.face(ax,ay,FD[i],FT[i],n,b,ctx2,FS[i])}
+      else if(k===K_VOID)c=TH.void(ax,ay,n,b,ctx2);
+      else if(k===K_WALL)c=TH.wallTop?TH.wallTop(ax,ay,n,b,ctx2):TH.void(ax,ay,n,b,ctx2);
+      else{const wx=ax/32,wy=ay/32;
+        if(SP[i]===1)c=TH.stairs(ax,ay,n,b,ctx2);
+        else if(k===K_LIQ)c=TH.liquid(ax,ay,n,b,ctx2);
+        else if(k===K_BRIDGE)c=TH.bridge(ax,ay,n,b,ctx2);
+        else if(k===K_PLAZA)c=TH.plaza(ax,ay,n,b,ctx2,wx,wy);
+        else if(k===K_PATH)c=TH.path(ax,ay,n,b,ctx2);
+        else if(k===K_G2)c=TH.ground2(ax,ay,n,b,ctx2);
+        else c=TH.ground(ax,ay,n,b,ctx2);
+        /* edges of raised ground: a bright lip where it drops away, a shadow where a cliff rises above */
+        const h=HP[i];if(k!==K_LIQ){
+          if(ay>2&&HP[i-3*W]<h&&KP[i-3*W]!==K_VOID&&!SP[i])c=rmMix(c,TH.lip,.55);
+          else if((ax>2&&HP[i-3]<h&&FD[i-3]<0)||(ax<W-3&&HP[i+3]<h&&FD[i+3]<0)){if(!SP[i])c=rmMix(c,TH.lip,.35)}
+          if(ay<H-2&&HP[i+2*W]<h&&FD[i+2*W]>=0&&!SP[i])c=rmMix(c,TH.lip,.7);
+          const sd2=SH[i];if(sd2<=10)c=rmMix(c,[0,0,0],(11-sd2)/11*.35);
+          if(ax>3&&HP[i-4]>h&&FD[i-4]<0&&KP[i-4]!==K_VOID)c=rmMix(c,[0,0,0],.22);if(ax<W-4&&HP[i+4]>h&&FD[i+4]<0&&KP[i+4]!==K_VOID)c=rmMix(c,[0,0,0],.28)}}
+      D[o]=c[0];D[o+1]=c[1];D[o+2]=c[2];D[o+3]=255}}
+    g.putImageData(img,0,0);
+    if(TH.decor)TH.decor(g,fr,pc,oval,R,ctx2);if(R.decor)R.decor(g,fr,pc,oval,R,ctx2)
+  },1)}
+const rmMix=(c,d,k)=>[c[0]+(d[0]-c[0])*k,c[1]+(d[1]-c[1])*k,c[2]+(d[2]-c[2])*k];
+const rmLerp3=(A,B,C,u)=>u<.5?rmMix(A,B,u*2):rmMix(B,C,(u-.5)*2);
+/* shared texture helpers (art px) */
+function rmFlag(ax,ay,b,pal,seed){const CH=12,row=Math.floor(ay/CH),off=hr(row,0,seed)*14|0,CW=12+((row%3)*3),col=Math.floor((ax+off)/CW),lx=(ax+off)-col*CW,ly=ay-row*CH;
+  if(lx===0||ly===0)return pal[3];const v=hr(col,row,seed+1);let c=pal[v<.33?0:v<.66?1:2].slice();if(lx===1||ly===1)c=rmMix(c,[255,255,255],.12);if(lx===CW-1||ly===CH-1)c=rmMix(c,[0,0,0],.15);const d=(b-.5)*6;return[c[0]+d,c[1]+d,c[2]+d]}
+function rmShoreD(ctx2,ax,ay,kind){if(ctx2.DL)return Math.min(34,ctx2.DL[ay*ctx2.W+ax]);const{KP,W,H}=ctx2;for(const r of[3,6,10,15,21,28])for(let k=0;k<8;k++){const a=k*.785,x=ax+Math.round(Math.cos(a)*r),y=ay+Math.round(Math.sin(a)*r);if(x<0||y<0||x>=W||y>=H)continue;if(KP[y*W+x]!==kind)return r}return 34}
+function rmPlazaPx(R,wx,wy){let best=null,bd=9;for(const p of R.plz||[]){const d=Math.hypot((wx-p.x)/p.rx,(wy-p.y)/p.ry);if(d<bd){bd=d;best=p}}return best?{p:best,d:bd,a:Math.atan2((wy-best.y)/best.ry,(wx-best.x)/best.rx)}:null}
+
+/* ---------- props: every realm has a small library of buildings and objects ---------- */
+const RM_PROPS={};
+function rmProp(realm,key,v){const L=RM_PROPS[realm];if(!L)return null;let P=L[key];if(!P&&RM_PROPS.common)P=RM_PROPS.common[key];if(!P)return null;return typeof P==='function'?P(v):Array.isArray(P)?P[v%P.length]:P}
+function rmDrawEnt(e){const P=e.P,im=typeof P.img==='function'?P.img(e.v):P.img;if(!im)return;ctx.drawImage(im,e.X,e.BY-P.h,P.w,P.h)}
+
+/* ---------- people: realm accessories over the normal character ---------- */
+function rmAcc(t,n){const x=n.x,y=n.y-25;switch(n.acc){
+  case'halo':{ctx.strokeStyle='rgba(255,236,150,.95)';ctx.lineWidth=1;ctx.beginPath();ctx.ellipse(x,y-4+Math.sin(t/500)*.6,5,1.6,0,0,6.283);ctx.stroke();break}
+  case'crown':ctx.fillStyle='#3a2a10';ctx.fillRect(x-5,y-1,10,3);ctx.fillStyle='#f0c84a';ctx.fillRect(x-4,y-2,8,2);ctx.fillRect(x-4,y-4,2,2);ctx.fillRect(x-1,y-5,2,3);ctx.fillRect(x+2,y-4,2,2);ctx.fillStyle='#ff5a7a';ctx.fillRect(x-.5,y-1.5,1,1);break;
+  case'moon':ctx.fillStyle='#dfe8ff';ctx.fillRect(x-5,y,10,1);ctx.fillStyle='#fff3c4';ctx.fillRect(x-1,y-7,2,1);ctx.fillRect(x-2,y-6,1,1);ctx.fillRect(x-3,y-5,2,3);ctx.fillRect(x-2,y-2,1,1);ctx.fillRect(x-1,y-1,2,1);break;
+  case'star':ctx.fillStyle='#fff3b0';ctx.fillRect(x-.5,y-6,1,5);ctx.fillRect(x-2.5,y-4,5,1);ctx.fillStyle='rgba(255,243,176,.5)';ctx.fillRect(x-1.5,y-5,3,3);break;
+  case'fin':{ctx.fillStyle=n.finC||'#5ad8e8';ctx.fillRect(x-7,y+4,2,4);ctx.fillRect(x+5,y+4,2,4);ctx.fillRect(x-8,y+5,1,2);ctx.fillRect(x+7,y+5,1,2);break}
+  case'lantern':{const lx=x+7,ly=n.y-12;ctx.fillStyle='#2a2040';ctx.fillRect(lx,ly-6,1,6);ctx.fillStyle='#7ae0ff';ctx.fillRect(lx-1,ly,3,4);break}
+  case'turban':ctx.fillStyle='#c8302a';ctx.fillRect(x-5,y-2,10,4);ctx.fillStyle='#f0c040';ctx.fillRect(x-5,y,10,1);ctx.fillStyle='#2a8a4a';ctx.fillRect(x-1,y-3,2,2);break;
+  case'rabbit':{ctx.fillStyle='#f4f2ff';ctx.fillRect(x-4,y-7,2,7);ctx.fillRect(x+2,y-7,2,7);ctx.fillStyle='#ffc0d8';ctx.fillRect(x-3.5,y-6,1,5);ctx.fillRect(x+2.5,y-6,1,5);break}}}
+
+/* ---------- defining a map ---------- */
+function rmDefine(R){const id=R.id;R.seed=R.seed||[...id].reduce((a,c)=>(a*31+c.charCodeAt(0))%9973,17);
+  const s=scene(id,R.w,R.h,26,R.bg||'#000');SC[id]=s;R.s=s;RM[id]=R;RM_IDS.add(id);RM_NAME[id]=R.name;RM_PARENT[id]=R.parent;if(R.wet)RM_WET.add(id);
+  rmBuild(R);R.spotObjs=(R.spots||[]).map(([x,y,it],i)=>({id:id+'_s'+i,x,y,it}));
+  for(const n of R.npcs||[]){const N={k:n.k,sc:id,name:n.name,x:n.x*T,y:n.y*T,talk:[n.x*T,(n.y+1.2)*T],o:n.o,rm:1,acc:n.acc,finC:n.finC,lines:n.lines,sell:n.sell,fn:n.fn};NPCS.push(N)}
+  const TH=RM_THEME[R.realm];
+  MSC[id]={paint:()=>rmPaint(R),ready:()=>!!RM_READY[id],indoor:TH.outdoor?0:1,ride:1,
+    ents:t=>rmEnts(R,t),live:(t,cx,cy,vw,vh)=>rmLive(R,t,cx,cy,vw,vh),air:(t,cx,cy,vw,vh)=>{if(TH.air)TH.air(R,t,cx,cy,vw,vh)},
+    glow:(t,cx,cy,vw,vh)=>rmGlow(R,t,cx,cy,vw,vh),lamps:TH.outdoor?R.lampObjs||[]:[],
+    signs:(sign,S)=>{for(const[x,y,tx]of R.signs||[])sign(x*T,y*T,tx);for(const n of NPCS)if(n.sc===id)tag(...S(n.x,n.y-36),n.name,false,TH.tagC||'rgba(40,40,90,.9)')},
+    lights:()=>{},target:()=>rmTarget(R),edge:(vx,vy)=>rmEdge(R,vx,vy)};
+  UNBAKE[id]=()=>{RM_READY[id]=0};
+  if(R.way)TP_PLACES.push({g:'r_'+R.realm,k:id,n:R.name,sub:R.sub,by:TH.by});
+  return R}
+function rmEnts(R,t){const L=[];if(R.wayObj)L.push({way:R.wayObj,y:R.wayObj.y});
+  L.push(...memoEnts('rm_'+R.id,()=>R.ents.map(e=>({mdraw:()=>rmDrawEnt(e),y:e.y}))));
+  for(const e of R.anim||[])L.push({mdraw:()=>e.draw(t),y:e.y});
+  for(const o of R.spotObjs||[])if(isleReady(o))L.push({mdraw:()=>rmDrawSpot(t,o,R),y:o.y*T});
+  for(const r of RM_RELICS)if(r.sc===R.id&&!rmHasRelic(r))L.push({mdraw:()=>rmDrawRelic(t,r),y:r.y*T});
+  for(const n of NPCS)if(n.sc===R.id){L.push({npc:n,y:n.y});if(n.acc)L.push({mdraw:()=>rmAcc(t,n),y:n.y+.05})}
+  return L}
+function rmDrawSpot(t,o,R){const x=o.x*T,y=o.y*T,b=Math.sin(t/420+o.x)*.7,c=RM_THEME[R.realm].spotC||'255,255,255';ctx.fillStyle='rgba(0,0,0,.28)';ctx.beginPath();ctx.ellipse(x,y+1,4,1.4,0,0,6.283);ctx.fill();
+  const it=ITEMS[o.it];ctx.font='8px sans-serif';ctx.textAlign='center';ctx.fillText(it?it.e:'✦',x,y-1+b);ctx.textAlign='left';
+  const a=.35+.3*Math.sin(t/300+o.y);ctx.fillStyle=`rgba(${c},${a.toFixed(2)})`;ctx.fillRect(x-.5,y-11+b,1,3);ctx.fillRect(x-1.5,y-10+b,3,1)}
+function rmTarget(R){for(const o of R.spotObjs||[]){if(!isleReady(o))continue;if(Math.hypot(me.x-o.x*T,me.y-o.y*T)<16)return{kind:'isle',spot:o,label:'Gather'}}
+  for(const r of RM_RELICS)if(r.sc===R.id&&!rmHasRelic(r)&&Math.hypot(me.x-r.x*T,me.y-r.y*T)<18)return{kind:'rm',label:'Pick up',fn:()=>rmTakeRelic(r)};
+  for(const a of R.acts||[])if(Math.hypot(me.x-a.x*T,me.y-a.y*T)<(a.r||22)&&(!a.ok||a.ok()))return{kind:'rm',label:typeof a.label==='function'?a.label():a.label,fn:a.fn};
+  return null}
+function rmEdge(R,vx,vy){if(RMX.hop)return 1;
+  if(vy>.3&&R.LEDGE){const tx=Math.floor(me.x/T),ty=Math.floor((me.y+6)/T);if(tx>=0&&ty>=0&&tx<R.w&&ty<R.h&&R.LEDGE[ty*R.w+tx]){let y=ty;while(y<R.h&&R.FACE[y*R.w+tx])y++;if(y<R.h&&R.s.map[y*R.w+tx]!==26&&!SOLID.has(R.s.map[y*R.w+tx])){RMX.hop={t0:performance.now(),x:me.x,y0:me.y,y1:y*T+9};try{sfx('step')}catch(e){}return 1}}}
+  for(const ex of R.exits||[]){const[a,b]=ex.r,ok=ex.side==='n'?vy<-.3&&me.y<1.4*T&&me.x>=a*T&&me.x<=b*T:ex.side==='s'?vy>.3&&me.y>(R.h-1.4)*T&&me.x>=a*T&&me.x<=b*T:ex.side==='w'?vx<-.3&&me.x<1.4*T&&me.y>=a*T&&me.y<=b*T:vx>.3&&me.x>(R.w-1.4)*T&&me.y>=a*T&&me.y<=b*T;
+    if(ok){rmGo(ex.to,ex.at,ex.d);return 1}}return 0}
+function rmGo(id,at,d){const R=RM[id];goScene(id,at[0]*T,at[1]*T,d==null?0:d);if(R&&!RMX.seen[id]){RMX.seen[id]=1;ls.set('plaza.rmseen',RMX.seen);addLog('Plaza',R.hello||('You arrive at '+R.name+'.'),true,true)}}
+function rmLive(R,t,cx,cy,vw,vh){const TH=RM_THEME[R.realm];
+  if(RMX.hop&&me.scene===R.id){const k=Math.min(1,(performance.now()-RMX.hop.t0)/260);me.x=RMX.hop.x;me.y=RMX.hop.y0+(RMX.hop.y1-RMX.hop.y0)*k;if(k>=1){RMX.hop=null;lastKey=''}}
+  if(TH.live)TH.live(R,t,cx,cy,vw,vh);if(R.liveFx)R.liveFx(t,cx,cy,vw,vh);rmSafety(R);
+  /* liquid shimmer and falls */
+  const ts=t/1000,lc=TH.shimmer||'230,250,255';for(const[x,y]of R.liq){const X=x*T,Y=y*T;if(X+T<cx||X>cx+vw||Y+T<cy||Y>cy+vh)continue;const p=Math.sin(ts*1.6+x*1.7+y*2.3);if(p>.82){ctx.fillStyle=`rgba(${lc},.55)`;ctx.fillRect(X+((x*7+y*3)%12)+2,Y+((x*5)%11)+3,3,1)}}
+  const fc=TH.fallC||'235,250,255';for(const[x,y,n]of R.falls){const X=x*T,Y=y*T;if(X+T<cx||X>cx+vw||Y+n*T<cy||Y>cy+vh)continue;for(let k=0;k<5;k++){const xx=X+((k*5+x*3)%15),p=((ts*1.4+k*.23+x*.1)%1);ctx.fillStyle=`rgba(${fc},.45)`;ctx.fillRect(xx,Y+p*n*T,1,5)}
+    const by=Y+n*T;for(let k=0;k<3;k++){const p=(ts*1.2+k/3+x*.37)%1;ctx.strokeStyle=`rgba(${fc},${(.5*(1-p)).toFixed(2)})`;ctx.beginPath();ctx.ellipse(X+8,by+2,3+p*8,1+p*2.5,0,0,6.283);ctx.stroke()}}}
+function rmSafety(R){if(me.scene!==R.id||!entered)return;
+  if(R.wet&&me.mount!=='magindara'){if(hasStone('magindara')){if(LGOUT)LGOUT=null;mountLegend('magindara',true);if(me.mount==='magindara'){toast('🦎 Your Axolotl swims to you','Its glow lets you breathe under the sea.');return}}
+    goScene('c',(PIER.x0+PIER.x1+1)/2*T,(PIER.y1-.4)*T,3);toast('Splash!','You cannot breathe under the sea without the Abyssal Axolotl. A bangka pulled you back to the pier.');return}
+  if(!skyborne()&&!RMX.hop&&blocked(R.s,me.x,me.y)){const[x,y]=safeSpot(R.s,me.x,me.y);me.x=x;me.y=y}}
+/* darkness with pools of light for night realms; warm lamp glows for all */
+let RMDK=null;
+function rmGlow(R,t,cx,cy,vw,vh){const TH=RM_THEME[R.realm],ts=t/1000;ctx.globalCompositeOperation='lighter';
+  for(const[x,y,r,rgb,a]of R.lights){if(x+r<cx||x-r>cx+vw||y+r<cy||y-r>cy+vh)continue;drawRadial(x,y,r,rgb,a*(.92+.08*Math.sin(ts*1.3+x)),0)}
+  if(TH.glow)TH.glow(R,t,cx,cy,vw,vh);if(R.glowFx)R.glowFx(t,cx,cy,vw,vh);ctx.globalCompositeOperation='source-over';
+  const dk=R.dark!=null?R.dark:TH.dark||0;if(dk<=0)return;
+  const W=Math.ceil(vw),Hh=Math.ceil(vh);if(!RMDK)RMDK=document.createElement('canvas');if(RMDK.width!==W||RMDK.height!==Hh){RMDK.width=W;RMDK.height=Hh}const g=RMDK.getContext('2d');g.globalCompositeOperation='source-over';g.clearRect(0,0,W,Hh);g.fillStyle=`rgba(${TH.darkC||'6,6,20'},${dk})`;g.fillRect(0,0,W,Hh);g.globalCompositeOperation='destination-out';
+  const hole=(x,y,r,a)=>{if(x+r<cx||x-r>cx+vw||y+r<cy||y-r>cy+vh)return;g.globalAlpha=a;g.drawImage(HOLE_SP(),x-cx-r,y-cy-r,r*2,r*2);g.globalAlpha=1};
+  hole(me.x,me.y-8,90,.85);for(const[x,y,r,a]of R.holes)hole(x,y,r,a);for(const[x,y,r,,a]of R.lights)hole(x,y,r*1.6,Math.min(.9,a+.3));
+  for(const n of NPCS)if(n.sc===R.id)hole(n.x,n.y-10,34,.5);for(const[,r]of others)if(r.sc===R.id)hole(r.x,r.y-8,70,.75);for(const o of R.spotObjs||[])if(isleReady(o))hole(o.x*T,o.y*T-4,18,.5);if(R.wayObj)hole(R.wayObj.x,R.wayObj.y-10,40,.7);
+  ctx.drawImage(RMDK,cx,cy,W,Hh)}
+
+/* ---------- relics: one-time treasures for each realm's final quest ---------- */
+const RM_RELICS=[];
+const rmHasRelic=r=>!!((wal().relic||{})[r.id]);
+function rmTakeRelic(r){const w=wal();w.relic=w.relic||{};if(w.relic[r.id])return;w.relic[r.id]=1;saveW();try{sfx('ann')}catch(e){}const Q=RM_QUEST[r.q],got=Q.relics.filter(id=>w.relic[id]).length;
+  toast(`${Q.e} ${Q.piece} found! (${got}/${Q.relics.length})`,got>=Q.relics.length?`You have every ${Q.piece}. Bring them to ${Q.where}.`:r.hint||`Bring them all to ${Q.where}.`)}
+function rmDrawRelic(t,r){const Q=RM_QUEST[r.q],x=r.x*T,y=r.y*T,b=Math.sin(t/300+r.x)*1.2;ctx.globalCompositeOperation='lighter';drawRadial(x,y-6+b,14,Q.rgb,.55+.15*Math.sin(t/200),0);ctx.globalCompositeOperation='source-over';
+  ctx.font='9px sans-serif';ctx.textAlign='center';ctx.fillText(Q.e,x,y-2+b);ctx.textAlign='left';for(let k=0;k<4;k++){const a=t/600+k*1.57;ctx.fillStyle='rgba(255,255,255,.8)';ctx.fillRect(x+Math.cos(a)*8,y-6+b+Math.sin(a)*3,1,1)}}
+const RM_QUEST={};
+function rmQuestAct(qid){const Q=RM_QUEST[qid],w=wal();w.relic=w.relic||{};w.rmq=w.rmq||{};
+  if(w.rmq[qid]){toast(`${Q.e} ${Q.doneT}`,Q.doneS);return}
+  const got=Q.relics.filter(id=>w.relic[id]).length;if(got<Q.relics.length){birTalk({name:Q.where},[Q.ask,`You have ${got} of ${Q.relics.length} ${Q.piece}s. ${Q.hint}`]);return}
+  w.rmq[qid]=1;w.coins+=Q.coins;if(Q.prize&&!invAdd(Q.prize,1)){toast('Bag full','Make room in your bag for the reward, then try again.');w.rmq[qid]=0;w.coins-=Q.coins;return}saveW();try{sfx('ann')}catch(e){}
+  birTalk({name:Q.where},[Q.win,`Reward: ${Q.coins.toLocaleString()} 🪙`+(Q.prize?` and ${ITEMS[Q.prize].e} ${ITEMS[Q.prize].n}.`:'.')]);
+  try{gSave(items=>{items.push({t:'🎉 '+Q.news,at:Date.now(),sys:1});return items}).catch(()=>{})}catch(e){}}
+const rmQuestDone=qid=>!!((wal().rmq||{})[qid]);
+
+/* ---------- linking: gates on the older realm maps, and the moon flight from the Peak ---------- */
+const RM_GATES=[];/* {sc,x,y,to,at,d,label,c,stone} */
+/* place a gate on an open spot near (x,y): searches outward for 3x3 free ground */
+function rmGate(G){const s=SC[G.sc];if(s){const W=s.w,H=s.h,ok=(x,y)=>{for(let yy=y-1;yy<=y+1;yy++)for(let xx=x-1;xx<=x+1;xx++){if(xx<0||yy<0||xx>=W||yy>=H)return false;const v=s.map[yy*W+xx];if(v!==0&&v!==1)return false;if(s.rm&&s.rm.HG&&s.rm.HG[yy*W+xx]!==s.rm.HG[y*W+x])return false}return true};
+    let best=null;for(let r=0;r<14&&!best;r++)for(let dy=-r;dy<=r&&!best;dy++)for(let dx=-r;dx<=r;dx++){if(Math.max(Math.abs(dx),Math.abs(dy))!==r)continue;const x=Math.round(G.x)+dx,y=Math.round(G.y)+dy;if(ok(x,y)){best=[x,y];break}}if(best){G.x=best[0]+.5;G.y=best[1]+.5}}
+  RM_GATES.push(G);const M0=MSC[G.sc];if(M0&&!M0._gw){M0._gw=1;const en0=M0.ents;M0.ents=t=>[...en0(t),...rmGateEnts(t)]}return G}
+function rmGlobalTarget(){for(const G of RM_GATES)if(G.sc===me.scene&&Math.hypot(me.x-G.x*T,me.y-G.y*T)<24)return{kind:'rm',label:G.label,fn:()=>rmGo(G.to,G.at,G.d)};
+  if(typeof RM_MOON_TARGET==='function'){const m=RM_MOON_TARGET();if(m)return m}return null}
+function rmGateEnts(t){const L=[];for(const G of RM_GATES)if(G.sc===me.scene)L.push({mdraw:()=>rmDrawGate(t,G),y:G.y*T+6});return L}
+function rmDrawGate(t,G){const x=G.x*T,y=G.y*T,c=G.c||'180,220,255',ts=t/1000;ctx.fillStyle='rgba(0,0,0,.25)';ctx.beginPath();ctx.ellipse(x,y+6,14,3,0,0,6.283);ctx.fill();
+  ctx.fillStyle='#2a2238';ctx.fillRect(x-13,y-26,4,32);ctx.fillRect(x+9,y-26,4,32);ctx.fillStyle=G.stone||'#8a86a8';ctx.fillRect(x-12,y-25,2,30);ctx.fillRect(x+10,y-25,2,30);
+  ctx.fillStyle='#2a2238';ctx.beginPath();ctx.arc(x,y-26,13,Math.PI,0);ctx.lineTo(x+9,y-26);ctx.arc(x,y-26,9,0,Math.PI,true);ctx.fill();ctx.fillStyle=G.stone||'#8a86a8';ctx.beginPath();ctx.arc(x,y-26,12,Math.PI,0);ctx.lineTo(x+10,y-26);ctx.arc(x,y-26,10,0,Math.PI,true);ctx.fill();
+  ctx.globalCompositeOperation='lighter';const g2=ctx.createLinearGradient(0,y-34,0,y+6);g2.addColorStop(0,`rgba(${c},.0)`);g2.addColorStop(.5,`rgba(${c},${(.35+.1*Math.sin(ts*2)).toFixed(2)})`);g2.addColorStop(1,`rgba(${c},.15)`);ctx.fillStyle=g2;ctx.beginPath();ctx.arc(x,y-26,9,Math.PI,0);ctx.lineTo(x+9,y+6);ctx.lineTo(x-9,y+6);ctx.fill();
+  for(let k=0;k<6;k++){const p=(ts*.5+k/6)%1;ctx.fillStyle=`rgba(${c},${(1-p).toFixed(2)})`;ctx.fillRect(x-7+((k*5)%14),y+4-p*30,1,1)}ctx.globalCompositeOperation='source-over'}
+/* raise part of an older map: plateau of height h with stairs; faces painted over its picture */
+function rmTerrace(sid,spec){const s=SC[sid];if(!s)return;const W=s.w,H=s.h,N=W*H;const HG=s.hgt||new Uint8Array(N),FACE=new Uint8Array(N),STLO=new Int8Array(N).fill(-1),K=new Uint8Array(N);
+  for(const[x0,y0,x1,y1,h]of spec.rects||[])for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)if(x>=0&&y>=0&&x<W&&y<H&&s.map[y*W+x]!==2)HG[y*W+x]=h;
+  for(let x=0;x<W;x++){let M=-1,src=0;for(let y=0;y<H;y++){const i=y*W+x,h=HG[i];if(M-h>=y&&src>h&&s.map[i]!==2){FACE[i]=1;continue}if(y+h>=M){M=y+h;src=h}}}
+  for(const[x0,yTop,w]of spec.stairs||[])for(let x=x0;x<x0+w;x++){const hi=HG[yTop*W+x];let y=yTop+1;while(y<H&&FACE[y*W+x]){const i=y*W+x;FACE[i]=0;STLO[i]=HG[i];HG[i]=hi;y++}}
+  const R={w:W,h:H,HG,FACE,STLO,K,LEDGE:new Uint8Array(N),retro:1,spec};s.rm=R;s.hgt=HG;R.s=s;
+  for(let i=0;i<N;i++)if(FACE[i]&&!SOLID.has(s.map[i]))s.map[i]=40;
+  const M0=MSC[sid];if(M0&&!M0._rmWrap){M0._rmWrap=1;const p0=M0.paint,e0=M0.edge,t0=M0.target,en0=M0.ents;
+    M0.paint=()=>{const was=M0.ready();p0();if(!was&&M0.ready())rmTerracePaint(s,R)};
+    M0.edge=(vx,vy)=>(e0&&e0(vx,vy))||0;
+    M0.target=()=>(t0&&t0())||null}}
+function rmTerracePaint(s,R){const g=s.cv.getContext('2d'),W=s.w,H=s.h,fc=R.spec.face||[[150,120,96],[120,92,72],[96,72,56]],lip=R.spec.lip||[230,240,200];
+  const sc=s.cv.width/W;let im;try{im=g.getImageData(0,0,s.cv.width,s.cv.height)}catch(e){return}const D=im.data,CW=s.cv.width;
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x;
+    if(R.FACE[i]){let top=y;while(top>0&&R.FACE[(top-1)*W+x])top--;const tot=top>0?Math.max(1,R.HG[(top-1)*W+x]-R.HG[i]):1;
+      for(let py=0;py<sc;py++)for(let pxx=0;pxx<sc;pxx++){const ax=x*sc+pxx,ay=y*sc+py,o=(ay*CW+ax)*4,u=((y-top)*sc+py)/(tot*sc),n=mvn(ax,ay,6,911)*.6+mfh(ax,ay,912)*.4;
+        const band=Math.floor((ay+mvn(ax,0,18,913)*10)/7)%3;let c=fc[band].map(v=>v*(1.08-u*.35)+(n-.5)*18);if(u<.08)c=rmMix(c,lip,.6);if(mvn(ax,ay,3,914)>.86)c=rmMix(c,[0,0,0],.3);if(u>.92)c=rmMix(c,[0,0,0],.35);
+        if(R.spec.moss&&u<.3&&mvn(ax,ay*2,3,915)>.55-u)c=rmMix(c,R.spec.moss,.75);D[o]=c[0];D[o+1]=c[1];D[o+2]=c[2]}}
+    else if(R.STLO[i]>=0){for(let py=0;py<sc;py++)for(let pxx=0;pxx<sc;pxx++){const ax=x*sc+pxx,ay=y*sc+py,o=(ay*CW+ax)*4,st=(py%8),c=st<2?[0x5a,0x50,0x46]:st<3?[230,226,214]:[186,180,166];D[o]=c[0];D[o+1]=c[1];D[o+2]=c[2]}}
+    else{const h=R.HG[i];if(y<H-1&&R.FACE[(y+1)*W+x]){for(let pxx=0;pxx<sc;pxx++)for(let py=sc-3;py<sc;py++){const o=((y*sc+py)*CW+x*sc+pxx)*4;const c=rmMix([D[o],D[o+1],D[o+2]],lip,.45);D[o]=c[0];D[o+1]=c[1];D[o+2]=c[2]}}
+      if(y>0&&R.FACE[(y-1)*W+x]){for(let py=0;py<10;py++)for(let pxx=0;pxx<sc;pxx++){const o=((y*sc+py)*CW+x*sc+pxx)*4,k=(10-py)/10*.32;D[o]*=1-k;D[o+1]*=1-k;D[o+2]*=1-k}}
+      for(const[dx,side]of[[-1,0],[1,1]]){const nx=x+dx;if(nx<0||nx>=W)continue;if(R.HG[y*W+nx]<h&&!R.FACE[y*W+nx]){for(let py=0;py<sc;py++)for(let k=0;k<3;k++){const ax=side?x*sc+sc-1-k:x*sc+k,o=((y*sc+py)*CW+ax)*4,c=rmMix([D[o],D[o+1],D[o+2]],lip,.4-k*.1);D[o]=c[0];D[o+1]=c[1];D[o+2]=c[2]}}}}}
+  g.putImageData(im,0,0)}
+
+
+/* =====================================================================
+   LEGEND REALMS ART: ground themes (painted pixel by pixel) and prop sprites
+   Sprites are drawn at 2 art px per world px, like the rest of the game.
+   ===================================================================== */
+const RMO='#161222';
+function rmCv(w,h,fn){return pxCanvas(w,h,(g,P)=>{
+  const ell=(cx,cy,rx,ry,c)=>{for(let dy=-ry;dy<=ry;dy++){const w=Math.round(rx*Math.sqrt(Math.max(0,1-dy*dy/(ry*ry))));if(w>0)P(cx-w,cy+dy,2*w,1,c)}};
+  const shadeRow=(x0,x1,y,C,hi)=>{for(let x=x0;x<x1;x++){const u=(x-x0)/Math.max(1,x1-x0);P(x,y,1,1,u<.18?C[0]:u>.78?C[2]:C[1])}if(hi)P(x0+((x1-x0)*.28|0),y,1,1,hi)};
+  const H={P,g,ell,shadeRow,
+    box:(x,y,w,h,C)=>{P(x-1,y-1,w+2,h+2,RMO);for(let yy=y;yy<y+h;yy++)shadeRow(x,x+w,yy,C)},
+    dome:(cx,by,rx,ry,C,ring)=>{for(let dy=-ry-1;dy<=0;dy++){const w=Math.round((rx+1)*Math.sqrt(Math.max(0,1-dy*dy/((ry+1)*(ry+1)))));if(w>0)P(cx-w,by+dy,2*w,1,RMO)}for(let dy=-ry;dy<=0;dy++){const w=Math.round(rx*Math.sqrt(Math.max(0,1-dy*dy/(ry*ry))));if(w<=0)continue;for(let x=-w;x<w;x++){const u=(x+w)/(2*w),v=-dy/ry;let c=u<.3?C[0]:u>.72?C[2]:C[1];if(u>.18&&u<.3&&v>.25&&v<.8)c='#ffffff';P(cx+x,by+dy,1,1,c)}}
+      if(ring){P(cx-rx-1,by-1,2*rx+2,4,RMO);P(cx-rx,by,2*rx,2,ring)}},
+    circ:(cx,cy,r,c)=>ell(cx,cy,r,r,c),
+    moonc:(cx,cy,r,c)=>{ell(cx,cy,r+1,r+1,RMO);ell(cx,cy,r,r,c);const ox=Math.round(r*.5),oy=-Math.round(r*.35),r2=Math.round(r*.85);for(let dy=-r2;dy<=r2;dy++){const w=Math.round(r2*Math.sqrt(Math.max(0,1-dy*dy/(r2*r2))));g.clearRect(cx+ox-w,cy+oy+dy,2*w,1)}},
+    cres:(cx,cy,r,c,cut)=>{ell(cx,cy,r,r,c);ell(cx+Math.round(r*.45),cy-Math.round(r*.2),Math.round(r*.82),Math.round(r*.82),cut)},
+    star:(cx,cy,r,c)=>{P(cx-r,cy,2*r+1,1,c);P(cx,cy-r,1,2*r+1,c);P(cx-1,cy-1,3,3,c)},
+    arch:(cx,by,w,h,c,fr)=>{const r=w/2|0;if(fr){P(cx-r-2,by-h+r-2,w+4,h-r+2,fr);ell(cx,by-h+r,r+2,r+2,fr)}P(cx-r,by-h+r,w,h-r,c);ell(cx,by-h+r,r,r,c)},
+    win:(cx,cy,r,gl,fr)=>{ell(cx,cy,r+2,r+2,RMO);ell(cx,cy,r+1,r+1,fr);ell(cx,cy,r,r,gl);P(cx-r+1,cy-1,2*r-2,1,fr);P(cx-1,cy-r+1,1,2*r-2,fr);P(cx-r+2,cy-r+2,2,2,'#ffffff')},
+    blocks:(x0,y0,x1,y1,C,sd,bh=8,bw=18)=>{for(let y=y0;y<y1;y+=bh){const off=((y-y0)/bh)%2?bw/2|0:0;for(let x=x0-off;x<x1;x+=bw){const a=Math.max(x0,x),b=Math.min(x1,x+bw-1);if(b<=a)continue;const c=C[Math.floor(mfh(x,y,sd)*C.length)];P(a,y,b-a,Math.min(bh-1,y1-y),c);P(a,y,b-a,1,'rgba(255,255,255,.18)')}P(x0,y+bh-1,x1-x0,1,'rgba(0,0,0,.25)')}},
+    grain:(x0,y0,x1,y1,c,d,sd)=>{for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++)if(mfh(x,y,sd)<d)P(x,y,1,1,c)}};
+  fn(H,P,g)})}
+const rmC=a=>`rgb(${a[0]|0},${a[1]|0},${a[2]|0})`;
+
+/* =========================== MOON: Kabuwanan =========================== */
+const MOON_SP={};
+function moonSprites(){if(MOON_SP.ok)return;MOON_SP.ok=1;
+  const PEARL=['#f4f6ff','#d8dcf0','#a8acd0'],LAPIS=['#7a8cf0','#4a5cc8','#2e3a8a'],LILAC=['#e6d8ff','#bca8ec','#8a74c4'],GOLD='#f0cc5a',GOLDD='#a8822a',INK='#24204a';
+  /* pearl dome houses (128 x 124): stone plinth, pearl walls, a big dome, glowing round windows */
+  MOON_SP.house=[0,1,2].map(v=>rmCv(128,124,(H,P)=>{const R=[PEARL,LAPIS,LILAC][v],wall=v===1?['#eef0ff','#d4d8ee','#aab0d4']:PEARL;
+    P(6,104,116,18,RMO);H.blocks(7,105,121,121,['#9ea2c4','#8e92b6','#aeb2d2','#9498bc'],v+40,8,16);P(7,105,114,2,'#d8dcf4');
+    H.box(16,60,96,46,wall);for(let x=16;x<112;x+=12)P(x,62,1,44,'rgba(120,130,190,.18)');P(16,96,96,10,INK);P(16,96,96,2,'#5a5aa0');for(let x=20;x<110;x+=8)P(x,99,4,4,'#7a86d8');
+    H.dome(64,60,v===2?40:50,v===2?44:40,R,GOLD);
+    if(v===2){H.dome(26,62,14,16,PEARL,GOLD);H.dome(102,62,14,16,PEARL,GOLD)}
+    /* finial */
+    const fy=60-(v===2?44:40);P(63,fy-12,3,12,GOLDD);P(64,fy-12,1,12,GOLD);
+    if(v===0)H.moonc(64,fy-18,7,GOLD);else if(v===1)H.star(64,fy-17,5,GOLD);else{H.circ(64,fy-16,4,'#bff4ff');P(63,fy-18,2,2,'#ffffff')}
+    H.arch(64,106,26,36,'#2a2a6a','#d8c070');P(55,80,18,26,'#3a3a8a');P(63,80,2,26,'#24245a');P(68,92,2,2,GOLD);H.cres(64,66,4,'#fff3c4','#d4d8ee');
+    H.win(34,80,8,'#c8f0ff','#c8b060');H.win(94,80,8,'#c8f0ff','#c8b060');if(v!==2){H.win(64,46,6,'#e8faff','#c8b060')}
+    for(let k=0;k<6;k++)P(20+k*18,58,2,2,'#ffffff')}));
+  /* the palace of Mayari (288 x 240) */
+  MOON_SP.palace=rmCv(288,240,(H,P)=>{const wall=['#f6f8ff','#dde0f4','#b0b4d8'];
+    P(4,206,280,32,RMO);for(let i=0;i<4;i++){const y=208+i*7;P(10+i*6,y,268-i*12,7,i%2?'#a8acd0':'#c4c8e4');P(10+i*6,y,268-i*12,1,'#eef0ff')}
+    H.box(20,120,248,88,wall);H.blocks(21,121,267,207,['#e8eaf8','#dcdff2','#f0f2fc'],71,10,22);
+    for(const x of[36,76,116,160,200,240]){P(x-1,124,12,84,RMO);for(let y=125;y<208;y++)H.shadeRow(x,x+10,y,['#ffffff','#e4e6f6','#b4b8dc'])}
+    P(20,118,248,8,RMO);P(21,119,246,6,GOLD);for(let x=24;x<264;x+=10)P(x,121,5,2,GOLDD);
+    H.dome(144,122,64,70,['#f8faff','#d8dcf4','#9ca2d0'],GOLD);H.dome(44,124,24,34,['#8a9cf8','#5a6cd8','#34408e'],GOLD);H.dome(244,124,24,34,['#8a9cf8','#5a6cd8','#34408e'],GOLD);
+    P(142,30,5,22,GOLDD);P(143,30,2,22,GOLD);H.moonc(144,20,12,GOLD);
+    for(const x of[44,244]){P(43,82,3,10,GOLD);H.star(x,78,4,GOLD)}
+    H.arch(144,208,44,62,'#24245c','#e0c878');P(126,160,36,48,'#30307a');P(143,160,2,48,'#1c1c48');H.cres(144,138,8,'#fff3c4','#dde0f4');
+    for(const x of[96,192]){H.arch(x,190,22,34,'#bfeaff','#c8b060');P(x-1,160,2,30,'#c8b060')}
+    for(const x of[60,228]){H.win(x,160,10,'#c8f0ff','#c8b060')}
+    for(let k=0;k<7;k++){const x=84+k*20;H.circ(x,104,4,k===3?'#fff3c4':'#dfe8ff');if(k!==3)H.circ(x+2,103,3,'#d8dcf4')}});
+  /* moon market stall (96 x 88): silver posts, indigo awning sewn with stars */
+  MOON_SP.stall=[0,1].map(v=>rmCv(96,88,(H,P)=>{const aw=v?['#ffc8e0','#f094bc','#c86a96']:['#5a6ad8','#3a48a8','#28306e'];
+    for(const x of[6,84]){P(x-1,14,7,72,RMO);P(x,15,5,70,'#c8cce4');P(x+3,15,2,70,'#8a8eb4')}
+    P(0,2,96,17,RMO);for(let x=1;x<95;x++)for(let y=3;y<18;y++){const st=Math.floor(x/8)%2;P(x,y,1,1,y<6?aw[0]:st?aw[1]:aw[2])}for(let x=4;x<92;x+=8)P(x,17,4,3,aw[2]);
+    for(let k=0;k<7;k++)H.star(10+k*13,9+(k%2)*3,1,'#fff3c4');
+    P(4,62,88,24,RMO);P(5,63,86,22,'#4a4a8a');P(5,63,86,3,'#8a8ad0');for(let x=5;x<91;x+=12)P(x,66,1,19,'#3a3a70');
+    if(v){for(let k=0;k<6;k++){H.circ(14+k*13,58,5,'#fff6fa');H.circ(14+k*13,57,3,'#ffffff');P(13+k*13,52,2,2,'#ff9cc8')}}
+    else{for(let k=0;k<5;k++){const x=14+k*17;P(x,48,8,14,RMO);P(x+1,49,6,12,k%2?'#bff4ff':'#e8d8ff');P(x+2,50,2,8,'#ffffff')}}}));
+  /* crescent lantern (24 x 64) */
+  MOON_SP.lamp=rmCv(24,64,(H,P)=>{P(10,20,5,42,RMO);P(11,21,3,41,'#c8cce4');P(11,21,1,41,'#ffffff');P(6,58,13,5,RMO);P(7,59,11,3,'#9ea2c4');
+    H.moonc(12,12,9,'#f0cc5a');
+    H.circ(10,14,3,'#e8faff');P(9,13,1,1,'#ffffff')});
+  /* moon trees: crystal trunks and glowing leaves (64 x 88) */
+  MOON_SP.tree=[['#f0f4ff','#c4ccf0','#8a94d0','#ffffff'],['#9ce8ff','#5ab8e8','#2a78b8','#e8ffff'],['#e8d0ff','#b894f0','#7a5ac0','#fff0ff']].map(([c1,c2,c3,sp],v)=>rmCv(64,88,(H,P)=>{
+    P(26,50,12,36,RMO);for(let y=51;y<86;y++)H.shadeRow(27,37,y,['#e4e0f8','#b4acdc','#7c74a8']);P(18,82,28,5,RMO);P(19,83,26,3,'#8a84b4');
+    for(const[x,y,r]of[[32,30,22],[18,40,13],[46,40,13],[32,14,14]]){H.ell(x,y,r+1,Math.round(r*.85)+1,RMO)}
+    for(const[x,y,r]of[[32,30,22],[18,40,13],[46,40,13],[32,14,14]])for(let dy=-Math.round(r*.85);dy<=Math.round(r*.85);dy++){const w=Math.round(r*Math.sqrt(Math.max(0,1-dy*dy/(r*r*.72))));for(let dx=-w;dx<w;dx++){const u=(dx+w)/(2*w),q=mfh(x+dx,y+dy,v+70);P(x+dx,y+dy,1,1,q<.06?sp:dy<-r*.35&&u<.6?c1:u>.7||dy>r*.4?c3:c2)}}
+    for(let k=0;k<14;k++)P(8+mfh(k,v,71)*48|0,6+mfh(k,v,72)*44|0,2,2,sp)}));
+  MOON_SP.rock=[0,1,2].map(v=>rmCv(48,40,(H,P)=>{const rx=[20,16,22][v],ry=[14,12,15][v];H.ell(24,26,rx+1,ry+1,RMO);for(let dy=-ry;dy<=ry;dy++){const w=Math.round(rx*Math.sqrt(1-dy*dy/(ry*ry)));for(let dx=-w;dx<w;dx++){const u=(dx+w)/(2*w),q=mfh(dx,dy,v+80);P(24+dx,26+dy,1,1,dy<-ry*.4&&u<.6?'#dcdcec':u>.68||dy>ry*.5?'#7e7e9c':q<.1?'#a4a4bc':'#b8b8cc')}}
+    for(let k=0;k<3;k++){const x=14+mfh(k,v,81)*20|0,y=20+mfh(k,v,82)*10|0,r=2+(k%2);H.ell(x,y,r,r-1,'#8a8aa4');P(x-r+1,y-1,r,1,'#6a6a84')}P(10,38,28,2,'rgba(0,0,0,.25)')}));
+  MOON_SP.flower=[0,1].map(v=>rmCv(40,24,(H,P)=>{for(let k=0;k<7;k++){const x=4+mfh(k,v,90)*32|0,y=6+mfh(k,v,91)*14|0;P(x,y,1,24-y,'#3a6a7a');const c=v?['#bff4ff','#7ad8ff']:['#ffffff','#d8e0ff'];P(x-2,y-1,5,3,c[1]);P(x-1,y-2,3,5,c[1]);P(x-1,y-1,3,3,c[0]);P(x,y,1,1,'#fff3b0')}}));
+  /* rabbit burrow home (96 x 72) */
+  MOON_SP.burrow=rmCv(96,72,(H,P)=>{H.ell(48,52,44,22,RMO);for(let dy=-21;dy<=20;dy++){const w=Math.round(43*Math.sqrt(Math.max(0,1-dy*dy/441)));for(let dx=-w;dx<w;dx++){const u=(dx+w)/(2*w),q=mfh(dx,dy,95);P(48+dx,52+dy,1,1,dy<-8&&u<.6?(q<.15?'#bff4ff':'#7aa0c8'):u>.7?'#3a5a84':q<.08?'#a8e8ff':'#5a80b0')}}
+    H.arch(48,70,26,30,'#5a3a2a','#2a1a12');P(37,46,22,24,'#7a5238');for(let y=48;y<70;y+=4)P(37,y,22,1,'#5a3a26');H.circ(54,58,2,GOLD);
+    P(70,28,3,22,RMO);P(71,29,1,20,'#8a6a4a');P(62,22,18,8,RMO);P(63,23,16,6,'#e8d8b0');P(66,25,6,2,'#ff9a3a');P(72,24,1,4,'#3a9a3a');
+    for(const x of[16,80]){P(x,40,1,6,'#3a6a7a');H.circ(x,39,2,'#ffffff')}});
+  /* Tala's observatory (160 x 220) */
+  MOON_SP.observatory=rmCv(160,220,(H,P)=>{P(14,196,132,22,RMO);H.blocks(15,197,145,217,['#9ea2c4','#8e92b6','#aeb2d2'],301,8,16);
+    H.box(30,90,100,108,['#e8eaf8','#c8cce4','#9ea2c4']);H.blocks(31,91,129,197,['#d8dcf0','#ccd0e8','#e4e6f6'],302,9,20);
+    H.dome(80,92,56,56,['#5a6ad8','#3a48a8','#22296a'],GOLD);for(let y=40;y<92;y++)P(76,y,8,1,'#141236');
+    /* telescope */
+    for(let k=0;k<44;k++){const x=84+k,y=60-k*.8|0;P(x,y,8,8,RMO)}for(let k=0;k<44;k++){const x=85+k,y=61-k*.8|0;P(x,y,6,6,k<6?GOLDD:'#c8a040');P(x,y,6,1,'#f0d880')}H.circ(130,26,5,'#bff4ff');
+    H.arch(80,198,28,40,'#24245c','#d8c070');H.win(52,130,9,'#c8f0ff','#c8b060');H.win(108,130,9,'#c8f0ff','#c8b060');
+    for(let k=0;k<5;k++)H.star(40+k*20,104,2,'#fff3c4')});
+  /* moon pedestal: dark (0) or holding a glowing moon (1) (40 x 56) */
+  MOON_SP.ped=[0,1].map(v=>rmCv(40,56,(H,P)=>{P(6,46,28,9,RMO);P(7,47,26,7,'#8e92b6');P(7,47,26,2,'#c8cce4');H.box(12,24,16,22,['#e4e6f6','#b4b8d4','#8488ac']);P(9,20,22,5,RMO);P(10,21,20,3,'#c8cce4');
+    if(v){H.circ(20,12,8,'#ffffff');H.circ(18,10,4,'#ffffff');P(23,13,3,3,'#d8e0ff');P(16,15,2,2,'#d8e0ff')}else{H.circ(20,14,5,'#3a3a5a');P(18,12,2,2,'#5a5a7a')}}));
+  /* the Bakunawa's carved head guarding the temple (192 x 144) */
+  MOON_SP.bakhead=rmCv(192,144,(H,P)=>{const S=['#c8c4dc','#9a96b8','#6a6690'];
+    H.ell(96,92,90,48,RMO);for(let dy=-47;dy<=47;dy++){const w=Math.round(89*Math.sqrt(Math.max(0,1-dy*dy/2209)));for(let dx=-w;dx<w;dx++){const u=(dx+w)/(2*w),sc=((dx+200)>>3)+((dy+200)>>3)&1;P(96+dx,92+dy,1,1,dy<-18&&u<.6?S[0]:u>.72||dy>20?S[2]:sc?S[1]:'#a8a4c4')}}
+    /* open mouth = the temple door */
+    H.ell(96,118,46,26,RMO);H.ell(96,118,44,24,'#141030');for(let k=0;k<7;k++){const x=58+k*13;P(x,95,5,10,'#f4f2ff');P(x+1,104,3,4,'#f4f2ff');P(x,128,5,9,'#f4f2ff')}
+    for(const x of[50,142]){H.ell(x,62,14,10,RMO);H.ell(x,62,12,8,'#ffe070');H.ell(x,62,4,7,'#141030');P(x-6,58,3,2,'#ffffff')}
+    for(let k=0;k<9;k++){const x=24+k*18;P(x,40,6,12,RMO);P(x+1,41,4,10,S[0])}for(const x of[22,170]){P(x,20,5,28,RMO);P(x+1,21,3,26,S[1])}
+    P(80,10,32,8,RMO);P(81,11,30,6,'#8a86a8');H.star(96,14,3,'#fff3c4')});
+  /* the great crescent gate (112 x 120) */
+  MOON_SP.gate=rmCv(112,120,(H,P)=>{P(14,104,84,14,RMO);H.blocks(15,105,97,117,['#9ea2c4','#8e92b6','#aeb2d2'],330,7,14);
+    for(let a=0;a<=180;a+=1.2){const r=a*Math.PI/180;for(let t=0;t<14;t++){const R2=46-t,x=56-Math.cos(r)*R2,y=104-Math.sin(r)*R2*1.05;const u=t/13;P(x,y,2,2,t===0||t===13?RMO:u<.3?'#ffffff':u>.75?'#a8acd0':'#dfe3f6')}}
+    for(let k=0;k<9;k++){const r=(10+k*20)*Math.PI/180;H.star(56-Math.cos(r)*39|0,104-Math.sin(r)*41|0,1,'#f0cc5a')}
+    H.moonc(56,40,13,'#f0cc5a')});
+  /* soft "earthrise" disc baked into the void */
+  MOON_SP.earth=rmCv(160,160,(H,P)=>{for(let y=0;y<160;y++)for(let x=0;x<160;x++){const dx=(x-80)/72,dy=(y-80)/72,d=dx*dx+dy*dy;if(d>1)continue;const n=mvn(x,y,14,341),cl=mvn(x+50,y,9,342),lit=Math.max(0,.5-dx*.6-dy*.5);
+      let c=n>.55?[58,130,70]:[36,84,170];if(cl>.62)c=[230,236,246];c=c.map(v=>v*(.35+lit*1.1));if(d>.86)c=c.map((v,j)=>v*.6+[90,150,255][j]*.4);P(x,y,1,1,`rgb(${c[0]|0},${c[1]|0},${c[2]|0})`)}})}
+
+/* ============ other realms: new landmark sprites (they reuse each realm's own sprites too) ============ */
+const RXS={};
+function rmSkyNew(){if(RXS.sky)return;RXS.sky=1;
+  /* balangay sky boat at its mooring (160 x 96) */
+  RXS.boat=rmCv(160,96,(H,P)=>{for(let x=8;x<152;x++){const u=(x-80)/72,d=Math.round(18*(1-u*u)),top=58-Math.round(Math.abs(u)**3*16);P(x,top-1,1,d+3,RMO);for(let y=top;y<top+d;y++)P(x,y,1,1,y<top+3?'#e8c890':y>top+d-4?'#6a4422':((x>>3)&1)?'#a8703a':'#94602e')}
+    for(let x=20;x<140;x+=12){P(x,56,2,10,'#5a3418')}P(78,6,4,56,RMO);P(79,7,2,54,'#8a5a2a');
+    for(let y=10;y<46;y++){const w=Math.round((y-8)*1.2);P(80-w,y,w,1,y%6<1?'#d8c8f0':'#f4f0ff');P(82,y,Math.round(w*.8),1,y%6<1?'#c8b8e8':'#ece6ff')}P(80,8,1,2,'#ff5a5a');
+    for(let x=10;x<150;x+=24){P(x,74,2,18,'#c8d8f0')}});
+  /* the storm spire (96 x 200) */
+  RXS.spire=rmCv(96,200,(H,P)=>{P(16,178,64,20,RMO);H.blocks(17,179,79,197,['#8a86b0','#7a76a0','#9a96c0'],401,8,16);
+    for(let y=24;y<180;y++){const w=Math.round(10+(y-24)*.14);H.shadeRow(48-w,48+w,y,['#c8c4e8','#8e8ab8','#5a5684']);P(48-w-1,y,1,1,RMO);P(48+w,y,1,1,RMO)}
+    for(let k=0;k<6;k++){const y=40+k*24;P(34,y,28,3,RMO);P(35,y+1,26,1,'#f0cc5a')}for(const y of[60,104,148])H.win(48,y,5,'#fff3a0','#c8b060');
+    P(46,0,4,26,RMO);P(47,1,2,24,'#f0cc5a');H.ell(48,6,6,6,'#fff6a0');P(40,4,16,3,'#fff6a0')});
+  /* the Minokawa's eyrie: a giant nest of gold and cloud-wood (224 x 128) */
+  RXS.nest=rmCv(224,128,(H,P)=>{H.ell(112,84,108,40,RMO);for(let dy=-39;dy<=39;dy++){const w=Math.round(107*Math.sqrt(Math.max(0,1-dy*dy/1521)));for(let dx=-w;dx<w;dx++){const q=mfh(dx>>1,dy,411),ring=Math.abs(Math.hypot(dx/107,dy/39)-.78)<.16;P(112+dx,84+dy,1,1,ring?(q<.3?'#e8c070':q<.6?'#b08040':'#7a5226'):q<.08?'#ffffff':'#f0f0fa')}}
+    for(let k=0;k<26;k++){const a=k/26*6.283,x=112+Math.cos(a)*92,y=84+Math.sin(a)*32;P(x,y-2,10,3,'#6a4422');P(x+1,y-2,8,1,'#c8904a')}
+    for(const[x,c]of[[92,'#ffe08a'],[132,'#e8f0ff']]){H.ell(x,76,14,17,RMO);H.ell(x,76,13,16,c);P(x-5,66,4,5,'#ffffff')}})}
+function rmIlmNew(){if(RXS.ilm)return;RXS.ilm=1;
+  /* lava vent (64 x 48) */
+  RXS.vent=rmCv(64,48,(H,P)=>{H.ell(32,32,28,14,RMO);H.ell(32,32,27,13,'#3a2a2a');H.ell(32,30,20,9,'#5a3a30');H.ell(32,30,11,5,'#ff7a2a');H.ell(32,29,6,3,'#ffd06a');for(let k=0;k<8;k++){const a=k*.785;P(32+Math.cos(a)*22,32+Math.sin(a)*10,3,2,'#1e1414')}});
+  /* the Heart of the Balete: giant glowing roots around a heart crystal (256 x 192) */
+  RXS.heart=rmCv(256,192,(H,P)=>{const R=['#8a6a50','#6a4e38','#4a3424'];
+    for(let k=0;k<16;k++){const a=k/16*6.283,len=80+mfh(k,1,501)*40;for(let t=0;t<len;t+=1){const x=128+Math.cos(a)*t+Math.sin(t/9+k)*6,y=120+Math.sin(a)*t*.55+Math.cos(t/11+k)*4,w=Math.max(2,10-t/12);P(x-w/2-1,y-1,w+2,4,RMO);P(x-w/2,y,w,2,t%9<2?R[0]:R[1])}}
+    H.ell(128,96,40,52,RMO);for(let dy=-51;dy<=51;dy++){const w=Math.round(39*Math.sqrt(Math.max(0,1-dy*dy/2601)));for(let dx=-w;dx<w;dx++){const u=(dx+w)/(2*w),q=mfh(dx,dy>>1,502);P(128+dx,96+dy,1,1,q<.05?'#ffffff':u<.3?'#8ae8b0':u>.7?'#2a8a6a':'#4ac890')}}
+    for(let k=0;k<10;k++){const y=56+k*8;P(100,y,56,1,'rgba(0,0,0,.18)')}H.ell(128,96,10,14,'#e8fff0')});
+  /* mine scaffold with a winch (96 x 112) */
+  RXS.scaffold=rmCv(96,112,(H,P)=>{for(const x of[10,80]){P(x-1,10,8,100,RMO);P(x,11,6,98,'#8a5a32');P(x+4,11,2,98,'#5a3418')}for(const y of[14,50,86]){P(8,y,82,7,RMO);P(9,y+1,80,5,'#a87040')}for(let k=0;k<4;k++){P(16+k*2,20+k*20,62-k*4,2,'#6a4220')}
+    H.circ(48,30,12,RMO);H.circ(48,30,11,'#7a7a8a');H.circ(48,30,4,'#3a3a4a');P(47,30,2,60,'#c8c8d0');P(42,88,12,10,RMO);P(43,89,10,8,'#6a5e74')})}
+function rmKatNew(){if(RXS.kat)return;RXS.kat=1;
+  /* the coral palace of the Kataw (288 x 240) */
+  RXS.palace=rmCv(288,240,(H,P)=>{const W=['#f6e8f0','#e0c8dc','#b090b4'];P(4,206,280,32,RMO);for(let i=0;i<4;i++){const y=208+i*7;P(10+i*6,y,268-i*12,7,i%2?'#a898b8':'#c8b8d4');P(10+i*6,y,268-i*12,1,'#f4ecf8')}
+    H.box(24,116,240,92,W);for(let y=118;y<206;y+=10)for(let x=26;x<262;x+=12)P(x+((y/10)%2)*6,y,8,6,'rgba(255,255,255,.18)');
+    for(const x of[44,84,184,224]){P(x-1,124,14,84,RMO);for(let y=125;y<208;y++)H.shadeRow(x,x+12,y,['#ffe4ec','#f0b8c8','#c0849c'])}
+    /* shell dome */
+    H.ell(144,118,80,72,RMO);for(let dy=-71;dy<=0;dy++){const w=Math.round(79*Math.sqrt(Math.max(0,1-dy*dy/5041)));for(let dx=-w;dx<w;dx++){const a=Math.atan2(-dy,dx),rib=Math.floor(a/(Math.PI/12))%2,u=(dx+w)/(2*w);P(144+dx,118+dy,1,1,rib?(u<.3?'#ffe8f0':u>.72?'#d090b0':'#f4c4d8'):(u<.3?'#fff4f8':u>.72?'#e0a8c4':'#fad8e6'))}}
+    P(140,30,9,20,RMO);H.circ(144,30,9,'#f8f4ff');P(140,27,3,3,'#ffffff');
+    H.arch(144,208,46,64,'#2a5a7a','#f0d080');P(124,160,40,48,'#3a7aa0');H.circ(144,150,6,'#e8faff');
+    for(const x of[64,224]){H.arch(x,190,22,34,'#9ae8f0','#e0c070')}for(const[x,c]of[[30,'#ff8a6a'],[258,'#ff6a9a'],[100,'#ffb86a'],[188,'#ff8ab8']]){for(let k=0;k<6;k++)P(x+((k*5)%9)-4,196-k*6,3,6,c)}});
+  /* broken stone column (40 x 72) */
+  RXS.column=[0,1].map(v=>rmCv(40,72,(H,P)=>{P(6,62,28,9,RMO);P(7,63,26,7,'#8a8aa0');const top=v?18:34;H.box(12,top,16,62-top,['#d8d4e4','#aaa6c0','#7a7698']);for(let y=top+4;y<62;y+=6)P(13,y,14,1,'rgba(0,0,0,.15)');if(v){P(9,14,22,5,RMO);P(10,15,20,3,'#c8c4dc')}else{for(let k=0;k<5;k++)P(12+k*3,top-2-(k%2)*3,3,4,'#aaa6c0')}
+    for(let k=0;k<6;k++)P(12+mfh(k,v,521)*16|0,top+mfh(k,v,522)*(58-top)|0,2,2,['#ff8ab8','#5ad8a0','#ffb86a'][k%3])}))}
+function rmBirNew(){if(RXS.bir)return;RXS.bir=1;
+  const okirRow=(P,x0,x1,y,c1,c2)=>{for(let x=x0;x<x1;x++){const u=(x-x0)%16,v=Math.round(Math.sin(u/16*6.283)*2);P(x,y+2+v,1,1,c1);if(u===4||u===12)P(x-1,y+1+v,3,3,c2)}};
+  /* the torogan: a royal Maranao house on posts, with flared panolong wing-beams (192 x 168) */
+  RXS.torogan=[0,1].map(v=>rmCv(192,168,(H,P)=>{const WD=['#c89060','#a87040','#7a4e2a'],RF=v?['#5a3a2a','#3e2618','#2a180e']:['#8a6a3a','#6a4e2a','#4a3418'];
+    for(let k=0;k<7;k++){const x=22+k*24;P(x-1,128,10,38,RMO);P(x,129,8,36,'#5a3a20');P(x,129,2,36,'#8a5a30');H.ell(x+4,164,7,3,RMO)}
+    P(10,96,172,34,RMO);for(let y=97;y<129;y++)H.shadeRow(11,181,y,WD);for(let x=12;x<180;x+=14)P(x,97,1,32,'rgba(0,0,0,.15)');okirRow(P,12,180,100,'#e8c040','#c83030');okirRow(P,12,180,118,'#2a8a4a','#e8c040');
+    for(const x of[54,96,138])H.win(x,110,6,'#ffe8a0','#e8c040');
+    /* roof: tall upswept gable */
+    for(let y=8;y<98;y++){const u=(y-8)/90,w=Math.round(18+u*u*80+u*12);P(96-w-1,y,2*w+2,1,RMO);for(let x=96-w;x<96+w;x++){const q=(x+y*3)%10;P(x,y,1,1,q<1?RF[2]:x<96-w*.4?RF[0]:x>96+w*.5?RF[2]:RF[1])}}
+    P(14,92,164,6,RMO);P(15,93,162,4,'#c83030');okirRow(P,15,177,92,'#e8c040','#2a8a4a');
+    /* panolong wing beams */
+    for(const s of[-1,1]){for(let k=0;k<30;k++){const x=96+s*(84+k),y=110-Math.round(k*k*.06)-k*.5;P(x,y,2,6,RMO);P(x,y+1,2,4,k%6<3?'#e8c040':'#c83030')}H.ell(96+s*114,100,4,4,'#2a8a4a')}
+    P(94,0,4,10,RMO);P(95,1,2,8,'#e8c040');H.ell(96,2,5,4,'#c83030')}));
+  /* stilt house over the lake (128 x 136) */
+  RXS.stilt=rmCv(128,136,(H,P)=>{for(let k=0;k<5;k++){const x=16+k*24;P(x-1,92,6,44,RMO);P(x,93,4,42,'#6a4422')}P(6,86,116,8,RMO);P(7,87,114,6,'#a87040');
+    P(14,52,100,36,RMO);for(let y=53;y<87;y++)H.shadeRow(15,113,y,['#e0c090','#c8a070','#9a7448']);for(let x=16;x<112;x+=6)P(x,53,1,34,'rgba(0,0,0,.12)');H.arch(64,87,18,26,'#3a2418',null);H.win(34,68,5,'#ffe8a0','#8a5a30');H.win(94,68,5,'#ffe8a0','#8a5a30');
+    for(let y=14;y<54;y++){const w=Math.round(14+(y-14)*1.3);P(64-w-1,y,2*w+2,1,RMO);for(let x=64-w;x<64+w;x++)P(x,y,1,1,(x+y)%6<1?'#5a6a2a':x<64?'#9aa84a':'#7a8a3a')}P(10,50,108,4,RMO);P(11,51,106,2,'#c83030')});
+  /* brass and malong stalls (96 x 88) */
+  RXS.stall=[0,1].map(v=>rmCv(96,88,(H,P)=>{for(const x of[6,84]){P(x-1,14,7,72,RMO);P(x,15,5,70,'#8a5a30')}P(0,2,96,17,RMO);const C=[['#c83030','#e8c040','#2a8a4a'],['#7a3aa8','#e8c040','#c83030']][v];for(let x=1;x<95;x++)for(let y=3;y<18;y++)P(x,y,1,1,C[Math.floor(x/8)%3]);for(let x=4;x<92;x+=8)P(x,17,4,3,'#2a1a10');
+    P(4,62,88,24,RMO);P(5,63,86,22,'#7a4e2a');P(5,63,86,3,'#a87040');
+    if(v){for(let k=0;k<5;k++){const x=10+k*16;P(x,28,12,34,RMO);for(let y=29;y<61;y++)P(x+1,y,10,1,['#c83030','#e8c040','#2a8a4a','#7a3aa8'][(k+(y>>2))%4])}}else{for(let k=0;k<5;k++){const x=16+k*16;H.ell(x,54,6,7,RMO);H.ell(x,54,5,6,'#e8b040');P(x-2,49,2,4,'#fff0a0');P(x-1,44,2,5,'#c89020')}}}));
+  /* sarimanok on a tall pole (48 x 140) and the golden nest (224 x 128) */
+  RXS.pole=rmCv(48,140,(H,P)=>{P(20,40,8,98,RMO);for(let y=41;y<138;y++)P(21,y,6,1,(y>>3)%2?'#c83030':'#e8c040');P(12,132,24,6,RMO);P(13,133,22,4,'#8a6a3a');
+    H.ell(24,26,14,10,RMO);H.ell(24,26,13,9,'#f4f0e8');for(let k=0;k<5;k++)P(8+k*2,18+k*3,8,3,['#c83030','#e8c040','#2a8a4a','#3a6ad8','#c83030'][k]);H.ell(34,16,5,5,'#f4f0e8');P(38,16,5,2,'#e8b020');P(32,8,4,6,'#c83030');P(34,14,1,1,RMO)});
+  RXS.nest=rmCv(224,128,(H,P)=>{H.ell(112,84,108,40,RMO);for(let dy=-39;dy<=39;dy++){const w=Math.round(107*Math.sqrt(Math.max(0,1-dy*dy/1521)));for(let dx=-w;dx<w;dx++){const q=mfh(dx>>1,dy,611),ring=Math.abs(Math.hypot(dx/107,dy/39)-.78)<.16;P(112+dx,84+dy,1,1,ring?(q<.3?'#ffd860':q<.6?'#e8a030':'#b07020'):['#c83030','#e8c040','#2a8a4a'][(dx+200>>4)%3])}}
+    for(let k=0;k<24;k++){const a=k/24*6.283;P(112+Math.cos(a)*94,82+Math.sin(a)*33,8,3,'#8a5a20')}for(const x of[94,130]){H.ell(x,76,13,16,RMO);H.ell(x,76,12,15,'#ffe8a0');P(x-4,67,4,4,'#ffffff')}})}
+
+/* ---------- props per realm ---------- */
+RM_PROPS.common={palm:v=>{beachSprites();return{img:()=>PALMS[v%PALMS.length],w:40,h:60,ox:-12,by:1,foot:[0,0,0,0]}}};
+RM_PROPS.moon={
+  house:v=>({img:()=>MOON_SP.house[v%3],w:64,h:62,by:4,foot:[0,2,3,3],light:[[16,46,22,'200,230,255',.35],[48,46,22,'200,230,255',.35]],hole:[[32,40,46,.7]]}),
+  palace:{img:()=>MOON_SP.palace,w:144,h:120,by:7,foot:[0,4,8,6],light:[[72,60,70,'230,236,255',.3]],hole:[[72,70,120,.85]]},
+  stall:v=>({img:()=>MOON_SP.stall[v%2],w:48,h:44,ox:-24,by:1,dy:-2,foot:[-1,0,1,0],light:[[0,-10,26,'200,220,255',.3]],hole:[[0,-6,40,.6]]}),
+  lamp:{img:()=>MOON_SP.lamp,w:12,h:32,ox:2,by:1,foot:[0,0,0,0],light:[[8,-12,30,'190,225,255',.42]],hole:[[8,-10,54,.8]]},
+  tree:v=>({img:()=>MOON_SP.tree[v%3],w:32,h:44,ox:-8,by:1,foot:[0,0,0,0],light:[[8,-18,22,v%3===1?'120,220,255':'220,220,255',.22]],hole:[[8,-16,30,.45]]}),
+  rock:v=>({img:()=>MOON_SP.rock[v%3],w:24,h:20,ox:-4,by:1,foot:[0,0,0,0]}),
+  flower:v=>({img:()=>MOON_SP.flower[v%2],w:20,h:12,ox:-2,by:1,light:[[8,-4,12,'190,240,255',.3]],hole:[[8,-4,16,.5]]}),
+  burrow:{img:()=>MOON_SP.burrow,w:48,h:36,ox:-8,by:2,foot:[0,1,1,1],light:[[28,-10,14,'255,210,140',.35]],hole:[[16,-4,30,.6]]},
+  observatory:{img:()=>MOON_SP.observatory,w:80,h:110,by:6,foot:[1,3,3,5],light:[[40,40,30,'200,230,255',.3],[26,22,14,'200,240,255',.35],[54,22,14,'200,240,255',.35]],hole:[[40,30,70,.8]]},
+  ped:v=>({img:()=>MOON_SP.ped[v%2],w:20,h:28,ox:-2,by:1,foot:[0,0,0,0],light:v%2?[[8,-22,24,'230,240,255',.6]]:[],hole:[[8,-16,26,.6]]}),
+  bakhead:{img:()=>MOON_SP.bakhead,w:96,h:72,by:4,foot:[0,1,5,2],light:[[25,-33,14,'255,220,120',.6],[71,-33,14,'255,220,120',.6]],hole:[[48,-20,70,.7]]},
+  gate:{img:()=>MOON_SP.gate,w:56,h:60,by:2,foot:[0,1,0,1],light:[[28,-40,40,'230,240,255',.35]],hole:[[28,-30,60,.8]]},
+  earth:{img:()=>MOON_SP.earth,w:80,h:80,by:5,dy:-9999}};
+/* the other realms reuse their own sprites, plus the new landmarks above */
+RM_PROPS.sky={house:v=>({img:()=>skySprites().house[v%3],w:64,h:62,by:4,foot:[0,2,3,3]}),temple:{img:()=>skySprites().temple,w:160,h:120,by:6,foot:[0,3,9,5]},
+  mill:{img:()=>skySprites().mill,w:32,h:84,ox:-8,by:1,foot:[0,0,0,0]},tree:{img:()=>skySprites().tree,w:32,h:44,ox:-8,by:1,foot:[0,0,0,0]},
+  stall:{img:()=>skySprites().stall,w:48,h:44,ox:-24,by:1,foot:[-1,0,1,0]},lamp:{img:()=>skySprites().lamp,w:12,h:32,ox:2,by:1,foot:[0,0,0,0]},
+  boat:{img:()=>(rmSkyNew(),RXS.boat),w:80,h:48,by:3,foot:[0,1,4,2]},spire:{img:()=>(rmSkyNew(),RXS.spire),w:48,h:100,by:6,foot:[0,4,2,5],light:[[24,-90,26,'255,240,160',.5]]},
+  nest:{img:()=>(rmSkyNew(),RXS.nest),w:112,h:64,by:4,foot:[0,1,6,3]},ped:{img:()=>skySprites().ped,w:32,h:22,ox:-8,by:1,foot:[0,0,0,0]}};
+RM_PROPS.cave={house:v=>({img:()=>ilmSprites().house[v%5],w:64,h:v%5>=3?70:62,by:4,foot:[0,2,3,3],light:[[16,40,18,'255,200,120',.4],[48,40,18,'255,200,120',.4]],hole:[[32,34,44,.6]]}),
+  hall:{img:()=>ilmSprites().hall,w:144,h:112,by:7,foot:[0,3,8,6],hole:[[72,70,90,.7]],light:[[72,60,50,'120,220,255',.3]]},
+  stall:{img:()=>ilmSprites().stall,w:48,h:44,ox:-24,by:1,foot:[-1,0,1,0],hole:[[0,-6,40,.6]],light:[[0,-12,24,'255,210,140',.35]]},
+  lamp:{img:()=>ilmSprites().lamp,w:12,h:32,ox:2,by:1,foot:[0,0,0,0],light:[[8,-14,26,'120,220,255',.45]],hole:[[8,-12,52,.8]]},
+  shroom:v=>({img:()=>ilmSprites().tree[v%2],w:32,h:44,ox:-8,by:1,foot:[0,0,0,0],light:[[8,-26,24,v%2?'200,150,255':'120,230,240',.35]],hole:[[8,-22,34,.6]]}),
+  crys:v=>({img:()=>ilmSprites().crys[v%2],w:24,h:26,ox:-4,by:1,foot:[0,0,0,0],light:[[8,-10,18,'140,220,255',.4]],hole:[[8,-8,26,.6]]}),
+  mon:{img:()=>ilmSprites().mon,w:48,h:72,ox:-16,by:1,foot:[-1,0,1,0],light:[[8,-50,34,'140,220,255',.45]],hole:[[8,-40,60,.8]]},
+  cart:{img:()=>ilmSprites().cart,w:22,h:17,ox:-3,by:1,foot:[0,0,0,0]},
+  vent:{img:()=>(rmIlmNew(),RXS.vent),w:32,h:24,ox:-8,by:1,foot:[0,0,0,0],light:[[8,-6,30,'255,140,60',.55]],hole:[[8,-6,40,.8]]},
+  heart:{img:()=>(rmIlmNew(),RXS.heart),w:128,h:96,by:5,foot:[2,2,5,4],light:[[64,-32,60,'120,255,180',.5]],hole:[[64,-30,110,.9]]},
+  scaffold:{img:()=>(rmIlmNew(),RXS.scaffold),w:48,h:56,by:3,foot:[0,2,2,2],hole:[[24,-20,30,.5]]}};
+RM_PROPS.sea={house:v=>({img:()=>katSprites().house[v%3],w:64,h:62,by:4,foot:[0,2,3,3],hole:[[32,34,44,.6]],light:[[16,40,16,'230,240,255',.3],[48,40,16,'230,240,255',.3]]}),
+  shrine:{img:()=>katSprites().shrine,w:80,h:64,ox:-40,by:1,foot:[-2,-1,2,0],hole:[[0,-24,70,.8]]},stall:{img:()=>katSprites().stall,w:48,h:44,ox:-24,by:1,foot:[-1,0,1,0],hole:[[0,-6,40,.6]]},
+  lamp:{img:()=>katSprites().lamp,w:12,h:32,ox:2,by:1,foot:[0,0,0,0],light:[[8,-14,26,'200,240,255',.42]],hole:[[8,-12,52,.8]]},
+  coral:v=>({img:()=>deepSprites().coral[v%3],w:28,h:26,ox:-6,by:1,foot:[0,0,0,0],hole:[[8,-8,20,.35]]}),clam:{img:()=>deepSprites().clam,w:30,h:22,ox:-7,by:1,foot:[0,0,0,0]},
+  chest:{img:()=>deepSprites().chest,w:18,h:15,ox:-1,by:1},anchor:{img:()=>deepSprites().anchor,w:18,h:25,ox:-1,by:1,foot:[0,0,0,0]},galleon:{img:()=>deepSprites().galleon,w:160,h:105,by:6,foot:[1,3,8,5]},
+  crys:v=>({img:()=>ilmSprites().crys[v%2],w:24,h:26,ox:-4,by:1,foot:[0,0,0,0],light:[[8,-10,18,'140,220,255',.4]],hole:[[8,-8,26,.6]]}),
+  kelp:{img:()=>katSprites().tree,w:24,h:20,ox:-4,by:1},
+  palace:{img:()=>(rmKatNew(),RXS.palace),w:144,h:120,by:7,foot:[0,4,8,6],light:[[72,40,70,'255,220,240',.3]],hole:[[72,60,120,.9]]},
+  column:v=>({img:()=>(rmKatNew(),RXS.column[v%2]),w:20,h:36,ox:-2,by:1,foot:[0,0,0,0]})};
+RM_PROPS.bir={house:v=>({img:()=>(seaSprites(),BIR_HOUSE[v%3]),w:64,h:56,by:4,foot:[0,2,3,3]}),stallb:{img:()=>(seaSprites(),BIR_STALL),w:44,h:42,ox:-22,by:1,foot:[-1,0,1,0]},
+  torogan:v=>({img:()=>(rmBirNew(),RXS.torogan[v%2]),w:96,h:84,by:5,foot:[0,2,5,4],light:[[48,40,30,'255,220,140',.3]]}),
+  stilt:{img:()=>(rmBirNew(),RXS.stilt),w:64,h:68,by:4,foot:[0,2,3,3]},
+  stall:v=>({img:()=>(rmBirNew(),RXS.stall[v%2]),w:48,h:44,ox:-24,by:1,foot:[-1,0,1,0]}),
+  pole:{img:()=>(rmBirNew(),RXS.pole),w:24,h:70,ox:-4,by:1,foot:[0,0,0,0]},nest:{img:()=>(rmBirNew(),RXS.nest),w:112,h:64,by:4,foot:[0,1,6,3]},
+  lamp:{img:()=>skySprites().lamp,w:12,h:32,ox:2,by:1,foot:[0,0,0,0]},ped:{img:()=>(seaSprites(),BIR_PED),w:32,h:20,ox:-8,by:1,foot:[0,0,0,0]}};
+
+/* ---------- ground themes: painted once per map, pixel by pixel ---------- */
+function rmFaceStd(ax,ay,fd,ft,n,b,C){const u=Math.min(1,fd/Math.max(1,ft)),band=Math.floor((ay+mvn(ax,0,16,C.sd)*12)/7)%3;let c=rmMix(C.f[band],C.f[(band+1)%3],mvn(ax,ay,5,C.sd+1)*.4);
+  c=rmMix(c,[0,0,0],u*.32);const vert=mvn(ax*.6,ay*.08,6,C.sd+2);if(vert>.68)c=rmMix(c,[0,0,0],.25);if(vert<.2)c=rmMix(c,[255,255,255],.08);
+  if(fd<3)c=rmMix(c,C.lip,.75);else if(fd<6)c=rmMix(c,C.lip,.25);if(u>.9)c=rmMix(c,[0,0,0],.3);
+  if(C.acc&&mfh(ax>>1,ay>>1,C.sd+3)<C.accD)c=C.acc[(mfh(ax>>2,ay>>2,C.sd+4)*C.acc.length)|0];
+  if(C.drip&&fd<14&&mvn(ax,0,3,C.sd+5)>.5+fd/30)c=rmMix(c,C.drip,.85);
+  const d=(b-.5)*5;return[c[0]+d+(n-.5)*10,c[1]+d+(n-.5)*10,c[2]+d+(n-.5)*10]}
+function rmStairs(ax,ay,b,C){const ly=ay&7;let c=ly<2?C[2]:ly<3?C[0]:C[1];const d=(b-.5)*5;return[c[0]+d,c[1]+d,c[2]+d]}
+function rmLiquid(ctx2,ax,ay,b,A,B,C2,edge,seed){const sd=rmShoreD(ctx2,ax,ay,K_LIQ);const u=Math.min(1,(sd-3)/28+(mvn(ax,ay,40,seed)-.5)*.25);let c=rmLerp3(A,B,C2,u);if(sd<=3)c=edge;else if(sd<=6&&mvn(ax,ay,6,seed+1)>.55)c=rmMix(c,edge,.5);
+  const cw=mvn(ax,ay,22,seed+2)*.6+mvn(ax,ay,9,seed+3)*.4;if(Math.abs(cw-.5)<.016)c=rmMix(c,[255,255,255],.18);const d=(b-.5)*5;return[c[0]+d,c[1]+d,c[2]+d]}
+function rmBridgePx(ax,ay,b,ctx2,C){const{KP,W}=ctx2,tx=ax>>5,ty=ay>>5,R=ctx2.R,nb=(x,y)=>x>=0&&y>=0&&x<R.w&&y<R.h&&(R.K[y*R.w+x]===K_BRIDGE||R.K[y*R.w+x]!==K_VOID&&R.K[y*R.w+x]!==K_LIQ);
+  const lx=ax&31,ly=ay&31,ns=nb(tx,ty-1)&&nb(tx,ty+1)&&!(nb(tx-1,ty)&&nb(tx+1,ty));let c;
+  if(ns){c=(lx%8===0)?C[2]:hr(lx>>3,ty,77)<.5?C[0]:C[1];if(!nb(tx-1,ty)&&lx<3)c=C[3];if(!nb(tx+1,ty)&&lx>28)c=C[3]}else{c=(ly%8===0)?C[2]:hr(ly>>3,tx,78)<.5?C[0]:C[1];if(!nb(tx,ty-1)&&ly<3)c=C[3];if(!nb(tx,ty+1)&&ly>28)c=C[3]}
+  const d=(b-.5)*6;return[c[0]+d,c[1]+d,c[2]+d]}
+function rmGrass(ax,ay,n,b,P,sd){let c=P[Math.min(2,Math.floor(n*2.6+b*.8))].slice();const pa=mvn(ax,ay,26,sd);if(pa>.62)c=rmMix(c,P[3],.35);if(pa<.3)c=rmMix(c,[0,0,0],.12);
+  const t=mfh(ax,ay,sd+1);if(t<.05&&mvn(ax,ay,3,sd+2)>.45){c=rmMix(c,[255,255,255],.22)}if(t>.985)c=rmMix(c,[0,0,0],.25);return c}
+
+const RM_THEME={};
+/* MOON */
+RM_THEME.moon={sprites:moonSprites,outdoor:0,dark:.42,darkC:'10,10,42',by:'🦌 Lunar Kirin',tagC:'rgba(60,60,140,.9)',spotC:'200,230,255',shimmer:'230,245,255',fallC:'225,240,255',lip:[238,240,255],
+  void(ax,ay,n,b){const neb=mvn(ax,ay,90,61),neb2=mvn(ax+300,ay,60,62);let c=[10+neb*16,10+neb2*8,32+neb*30];if(neb2>.62)c=rmMix(c,[60,40,110],.35*(neb2-.62)/.38);const s=mfh(ax,ay,63);if(s<.0035)c=s<.0008?[255,255,255]:[170,190,255];if(s<.00025){c=[255,255,240]}return c},
+  ground(ax,ay,n,b){const P=[[132,138,166],[142,148,176],[152,158,186]];let c=P[Math.min(2,Math.floor(n*2.6+b*.8))].slice();const cs=40,cx=Math.floor(ax/cs),cy=Math.floor(ay/cs);
+    {const gx=cx,gy=cy;if(mfh(gx,gy,64)<=.5){const px=(gx+.3+mfh(gx,gy,65)*.4)*cs,py=(gy+.3+mfh(gx,gy,66)*.4)*cs,r=4+mfh(gx,gy,67)*6,dx=(ax-px)/r,dy=(ay-py)/(r*.72),d=Math.hypot(dx,dy);
+      if(d<1.25){if(d>1)c=rmMix(c,dx+dy<0?[184,190,214]:[104,108,136],.3);else c=rmMix(c,dx+dy<0?[108,112,140]:[168,174,200],(1-d)*.35+.1)}}}
+    if(mfh(ax,ay,68)<.015)c=rmMix(c,[255,255,255],.25);if(mvn(ax,ay,6,69)>.8)c=rmMix(c,[96,100,130],.25);return c},
+  ground2(ax,ay,n,b){let c=rmGrass(ax,ay,n,b,[[58,78,128],[66,90,142],[76,102,156],[110,150,200]],71);const f=mfh(ax>>1,ay>>1,72);if(f<.012)c=f<.004?[255,255,255]:[150,230,255];return c},
+  path(ax,ay,n,b){return rmFlag(ax,ay,b,[[178,184,210],[166,172,200],[190,196,220],[90,100,160]],5401)},
+  plaza(ax,ay,n,b,ctx2,wx,wy){const P=rmPlazaPx(ctx2.R,wx,wy);if(!P)return rmFlag(ax,ay,b,[[226,228,242],[214,218,236],[236,238,248],[150,160,210]],5402);const d=P.d,a=P.a;
+    if(d>.9)return d<.92||d>.98?[230,200,110]:[60,74,170];if(d>.78)return(Math.floor((a+3.2)/(Math.PI/14))%2)?[236,238,250]:[200,206,236];
+    for(let k=0;k<7;k++){const aa=k/7*6.283-1.57,mx=Math.cos(aa)*.6,my=Math.sin(aa)*.6,dx=(wx-P.p.x)/P.p.rx-mx,dy=(wy-P.p.y)/P.p.ry-my,dd=Math.hypot(dx,dy);if(dd<.085)return Math.hypot(dx-.03,dy+.02)<.07&&k?[60,74,170]:[250,250,255];if(dd<.1)return[230,200,110]}
+    if(d<.22){const cx=(wx-P.p.x)/P.p.rx,cy=(wy-P.p.y)/P.p.ry;return Math.hypot(cx+.03,cy+.02)<.16&&Math.hypot(cx-.05,cy-.05)>.13?[240,204,90]:[44,56,140]}if(d<.26)return[230,200,110];
+    const r=Math.floor(d*16);return rmFlag(ax,ay,b,r%2?[[234,236,248],[222,226,242],[242,244,252],[170,176,220]]:[[214,218,238],[206,210,234],[222,226,242],[160,166,212]],5403)},
+  liquid(ax,ay,n,b,ctx2){return rmLiquid(ctx2,ax,ay,b,[170,230,255],[90,160,240],[40,70,170],[230,248,255],5404)},
+  fall(ax,ay,fd,ft,n){const r=mfh(ax>>1,(ay/5)|0,5405);return r<.3?[240,250,255]:r<.65?[170,220,255]:[110,170,240]},
+  bridge(ax,ay,n,b,ctx2){return rmBridgePx(ax,ay,b,ctx2,[[214,226,255],[196,212,250],[150,170,230],[250,252,255]])},
+  stairs(ax,ay,n,b){return rmStairs(ax,ay,b,[[236,238,250],[196,200,222],[120,124,160]])},
+  face(ax,ay,fd,ft,n,b,ctx2,sk){return rmFaceStd(ax,ay,fd,ft,n,b,{sd:5406,f:[[112,112,142],[96,96,126],[126,126,156]],lip:[236,238,252],acc:[[160,230,255],[220,200,255]],accD:.004})},
+  air(R,t,cx,cy,vw,vh){const ts=t/1000;for(let i=0;i<30;i++){const x=cx+(hr(i,1,7501)*vw),y=cy+(hr(i,2,7501)*vh),a=.25+.25*Math.sin(ts*2+i*1.7);ctx.fillStyle=`rgba(220,235,255,${a.toFixed(2)})`;ctx.fillRect(x,y,1,1)}
+    for(let i=0;i<14;i++){const x=cx+((hr(i,3,7502)*vw+ts*3)%vw),y=cy+((hr(i,4,7502)*vh-ts*2+vh*9)%vh);ctx.fillStyle='rgba(230,236,255,.35)';ctx.fillRect(x,y,1,1)}
+    const met=WX.rain>.2?3:((ts/7|0)%3===0?1:0);for(let k=0;k<met;k++){const p=((ts*.45+k*.37)%1),sx=cx+vw*(.2+hr(Math.floor(ts*.45+k*.37),k,7503)*.7),sy=cy+vh*.05;const x=sx-p*90,y=sy+p*60;ctx.strokeStyle=`rgba(255,255,255,${(.8*(1-p)).toFixed(2)})`;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+14,y-9);ctx.stroke()}}};
+/* SKY */
+RM_THEME.sky={outdoor:1,dark:0,by:'🦅 Minokawa',tagC:'rgba(40,90,160,.9)',spotC:'255,250,210',shimmer:'255,255,255',fallC:'240,250,255',lip:[226,250,200],
+  void(ax,ay,n,b){const c1=mvn(ax,ay,70,81),c2=mvn(ax+400,ay,30,82),cl=c1*.65+c2*.35;let c=[92+cl*40,146+cl*40,220+cl*20];if(cl>.55)c=rmMix(c,[244,248,255],Math.min(1,(cl-.55)*4));if(cl>.5&&cl<.56)c=rmMix(c,[180,200,240],.5);return c},
+  ground(ax,ay,n,b){return rmGrass(ax,ay,n,b,[[96,176,82],[110,192,92],[126,206,104],[170,230,120]],83)},
+  ground2(ax,ay,n,b){const q=mvn(ax,ay,8,84);let c=[232+q*16,240+q*12,250];if(mfh(ax,ay,85)<.01)c=[255,240,180];return c},
+  path(ax,ay,n,b){return rmFlag(ax,ay,b,[[244,240,230],[232,228,216],[250,248,240],[200,170,100]],5501)},
+  plaza(ax,ay,n,b,ctx2,wx,wy){const P=rmPlazaPx(ctx2.R,wx,wy);if(!P)return rmFlag(ax,ay,b,[[246,244,236],[236,232,222],[252,250,244],[210,180,110]],5502);const d=P.d,a=P.a;
+    if(d>.9)return d<.92||d>.98?[220,180,80]:[60,110,200];if(d<.2)return[240,200,80];const ray=Math.abs(((a+6.283)%(Math.PI/4))-Math.PI/8)<(.5-d*.45)*.35;if(d<.62&&ray)return d<.58?[240,204,90]:[200,160,60];
+    return rmFlag(ax,ay,b,Math.floor(d*10)%2?[[248,246,240],[238,236,228],[252,252,248],[214,190,130]]:[[236,232,222],[228,224,212],[244,240,232],[200,176,120]],5503)},
+  liquid(ax,ay,n,b,ctx2){return rmLiquid(ctx2,ax,ay,b,[150,220,240],[80,170,220],[40,110,190],[230,250,255],5504)},
+  fall(ax,ay){const r=mfh(ax>>1,(ay/5)|0,5505);return r<.3?[250,252,255]:r<.65?[190,226,250]:[140,196,240]},
+  bridge(ax,ay,n,b,ctx2){return rmBridgePx(ax,ay,b,ctx2,[[250,250,255],[236,240,250],[200,210,230],[220,190,110]])},
+  stairs(ax,ay,n,b){return rmStairs(ax,ay,b,[[250,248,240],[224,220,206],[150,140,120]])},
+  face(ax,ay,fd,ft,n,b){return rmFaceStd(ax,ay,fd,ft,n,b,{sd:5506,f:[[150,122,172],[132,106,156],[166,140,188]],lip:[200,240,160],drip:[110,190,90],acc:[[255,240,170]],accD:.002})},
+  air(R,t,cx,cy,vw,vh){const ts=t/1000;for(let i=0;i<6;i++){const x=cx+((hr(i,1,7601)*vw*1.4+ts*10*(1+i%3*.3))%(vw*1.4))-vw*.2,y=cy+hr(i,2,7601)*vh;drawRadial(x,y,22,'255,255,255',.12,0,.4)}
+    for(let i=0;i<16;i++){const x=cx+hr(i,3,7602)*vw,y=cy+hr(i,4,7602)*vh,a=.2+.3*Math.sin(ts*3+i);ctx.fillStyle=`rgba(255,250,210,${a.toFixed(2)})`;ctx.fillRect(x,y,1,1)}}};
+/* CAVE (Kailaliman) */
+RM_THEME.cave={outdoor:0,dark:.55,darkC:'6,4,16',by:'🐐 Sigbin',tagC:'rgba(70,50,110,.9)',spotC:'150,240,255',shimmer:'200,250,255',fallC:'210,245,255',lip:[150,140,170],
+  void(ax,ay,n,b){const m=mvn(ax,ay,30,91);return[6+m*10,4+m*8,14+m*16]},
+  wallTop(ax,ay,n,b){const bl=mvn(ax,ay,16,92),cr=mvn(ax,ay,3,93)>.8?-6:0;let c=[30+bl*20+cr+n*8,24+bl*16+cr+n*7,40+bl*20+cr+n*8];if(mvn(ax,ay,3,94)>.93)c=hr(ax>>2,ay>>2,95)<.5?[70,150,190]:[120,90,170];return c},
+  ground(ax,ay,n,b){const P0=[[96,88,108],[104,96,116],[88,80,100]];let c=P0[Math.min(2,Math.floor(n*2.6+b*.8))].slice();if(mvn(ax,ay,6,96)>.8)c=rmMix(c,[255,255,255],.06);if(Math.abs(mvn(ax,ay,14,97)-.5)<.012)c=rmMix(c,[0,0,0],.3);if(mfh(ax>>1,ay>>1,98)<.0025)c=[150,220,255];return c},
+  ground2(ax,ay,n,b){let c=rmGrass(ax,ay,n,b,[[54,84,80],[62,96,90],[70,108,98],[90,150,130]],99);if(mfh(ax>>1,ay>>1,100)<.01)c=[120,240,200];return c},
+  path(ax,ay,n,b){return rmFlag(ax,ay,b,[[78,74,96],[70,66,88],[86,82,104],[30,26,40]],5601)},
+  plaza(ax,ay,n,b,ctx2,wx,wy){const P=rmPlazaPx(ctx2.R,wx,wy);if(P&&P.d>.88){if(P.d<.9||P.d>.975)return[200,160,80];return Math.floor((P.a+3.2)/(Math.PI/12))%2?[120,80,170]:[150,110,200]}
+    const s=16,q=ay/(s*.866),r=Math.round(q),qx=ax/s-(r%2?.5:0),cx=Math.round(qx),dx=qx-cx,dy=q-r,e=Math.max(Math.abs(dx),Math.abs(dy)*1.15);if(e>.44)return[80,220,240];const v=hr(cx,r,5602);return v<.33?[52,46,66]:v<.66?[60,54,76]:[46,40,58]},
+  liquid(ax,ay,n,b,ctx2){if(ctx2.R.liquid==='lava'){const sd=rmShoreD(ctx2,ax,ay,K_LIQ),f=mvn(ax,ay,14,5603),f2=mvn(ax,ay,5,5604),cr=Math.abs(f-.5);let c;
+      if(cr<.03)c=cr<.012?[255,240,150]:[255,170,60];else{const k=Math.min(1,(cr-.03)*5);c=rmMix([240,110,40],rmMix([120,36,20],[70,22,16],f2),k)}
+      if(sd<=4)c=[255,200,90];else if(sd<=8)c=rmMix(c,[255,150,60],.6);if(sd<=2)c=[60,30,26];if(mfh(ax,ay,5609)<.003)c=[255,250,200];return c}
+    return rmLiquid(ctx2,ax,ay,b,[78,176,184],[34,112,148],[16,58,96],[150,226,232],5605)},
+  fall(ax,ay,fd,ft,n,b,ctx2){const r=mfh(ax>>1,(ay/5)|0,5606);if(ctx2.R.liquid==='lava')return r<.3?[255,240,160]:r<.65?[255,150,60]:[200,70,30];return r<.25?[232,250,255]:r<.6?[154,216,240]:[106,184,224]},
+  bridge(ax,ay,n,b,ctx2){return rmBridgePx(ax,ay,b,ctx2,[[128,88,56],[112,76,48],[70,46,30],[50,32,22]])},
+  stairs(ax,ay,n,b){return rmStairs(ax,ay,b,[[124,118,140],[96,90,112],[44,40,58]])},
+  face(ax,ay,fd,ft,n,b){return rmFaceStd(ax,ay,fd,ft,n,b,{sd:5607,f:[[88,76,108],[78,66,98],[98,86,118]],lip:[140,130,162],acc:[[110,230,255],[200,150,255]],accD:.006})},
+  air(R,t,cx,cy,vw,vh){const ts=t/1000;for(let i=0;i<26;i++){const x=cx+((hr(i,1,7701)*vw+Math.sin(ts*.5+i)*8)%vw),y=cy+((hr(i,2,7701)*vh-ts*5*(1+i%3)+vh*9)%vh);ctx.fillStyle=R.liquid==='lava'?`rgba(255,${150+(i%3)*30},80,.5)`:i%2?'rgba(140,240,220,.45)':'rgba(200,170,255,.4)';ctx.fillRect(x,y,1,1)}}};
+/* SEA (Kaharian ng Kataw) */
+RM_THEME.sea={outdoor:0,dark:.34,darkC:'4,18,44',by:'🦎 Abyssal Axolotl',tagC:'rgba(30,110,130,.9)',spotC:'200,250,255',shimmer:'210,250,255',fallC:'220,250,255',lip:[226,214,190],
+  void(ax,ay,n,b){const m=mvn(ax,ay,60,111),m2=mvn(ax,ay,14,112);let c=[4+m*8,18+m*20,44+m*30];if(mfh(ax,ay,113)<.002)c=[120,220,255];if(m2>.7)c=rmMix(c,[10,40,80],.3);return c},
+  ground(ax,ay,n,b){const P=[[186,170,132],[196,180,142],[206,192,156]];let c=P[Math.min(2,Math.floor(n*2.6+b*.8))].slice();const rp=Math.sin(ax*.22+mvn(ax,ay,30,114)*9+ay*.06);if(rp>.82)c=rmMix(c,[236,226,200],.3);if(rp<-.86)c=rmMix(c,[140,124,96],.25);
+    const s=mfh(ax>>1,ay>>1,115);if(s<.004)c=s<.0015?[255,200,210]:[240,236,226];return c},
+  ground2(ax,ay,n,b){let c=rmGrass(ax,ay,n,b,[[52,110,96],[60,124,104],[70,138,112],[110,170,120]],116);return c},
+  path(ax,ay,n,b){return rmFlag(ax,ay,b,[[226,206,206],[214,192,196],[236,220,220],[150,120,130]],5701)},
+  plaza(ax,ay,n,b,ctx2,wx,wy){const P=rmPlazaPx(ctx2.R,wx,wy);if(!P)return rmFlag(ax,ay,b,[[236,226,232],[226,214,224],[244,236,240],[170,150,170]],5702);const d=P.d,a=P.a;if(d>.9)return d<.92||d>.98?[230,200,120]:[60,140,170];
+    const sp=(a+d*9+6.283)%(6.283/6);if(d<.7&&sp<.25)return[250,230,240];const sh=.5+.5*Math.sin(d*40+a*3);return rmMix([220,236,246],[246,220,236],sh)},
+  liquid(ax,ay,n,b,ctx2){return rmLiquid(ctx2,ax,ay,b,[40,120,140],[20,70,110],[8,30,70],[120,220,230],5703)},
+  fall(ax,ay){const r=mfh(ax>>1,(ay/4)|0,5704);return r<.3?[236,226,200]:r<.65?[214,200,170]:[190,176,146]},
+  bridge(ax,ay,n,b,ctx2){return rmBridgePx(ax,ay,b,ctx2,[[150,110,80],[132,96,70],[90,64,46],[230,200,120]])},
+  stairs(ax,ay,n,b){return rmStairs(ax,ay,b,[[236,222,222],[200,182,186],[110,90,100]])},
+  face(ax,ay,fd,ft,n,b){return rmFaceStd(ax,ay,fd,ft,n,b,{sd:5705,f:[[128,100,116],[112,88,104],[142,112,128]],lip:[230,216,190],acc:[[255,120,150],[255,170,90],[90,220,170],[160,120,255]],accD:.02})},
+  air(R,t,cx,cy,vw,vh){const ts=t/1000;ctx.save();ctx.globalCompositeOperation='lighter';for(let i=0;i<8;i++){const x=cx+((hr(i,1,7801)*vw+ts*6)%vw),y=cy+((hr(i,2,7801)*vh+Math.sin(ts*.7+i)*12+vh)%vh);drawRadial(x,y,30,'120,200,230',.06+.03*Math.sin(ts+i),0,.5)}ctx.restore();
+    for(let i=0;i<22;i++){const x=cx+((hr(i,3,7802)*vw+Math.sin(ts+i)*4)%vw),y=cy+((hr(i,4,7802)*vh-ts*14*(1+i%3*.4)+vh*9)%vh);ctx.strokeStyle='rgba(220,250,255,.5)';ctx.lineWidth=.5;ctx.beginPath();ctx.arc(x,y,.8+(i%3)*.5,0,6.283);ctx.stroke()}
+    ctx.fillStyle='rgba(20,90,140,.12)';ctx.fillRect(cx,cy,vw,vh)}};
+/* BIRINGAN */
+RM_THEME.bir={outdoor:1,dark:0,by:'🐓 Sarimanok',tagC:'rgba(150,40,40,.9)',spotC:'255,240,180',shimmer:'240,255,255',fallC:'240,252,255',lip:[200,230,140],
+  void(ax,ay,n,b){const w=mvn(ax,ay,40,121),w2=Math.sin(ax*.05+ay*.11+mvn(ax,ay,60,122)*8);let c=[30+w*20,110+w*30,150+w*30];if(w2>.92)c=rmMix(c,[220,245,250],.5);if(mfh(ax,ay,123)<.002)c=[240,255,255];return c},
+  ground(ax,ay,n,b){return rmGrass(ax,ay,n,b,[[66,140,60],[78,154,68],[92,168,76],[140,200,90]],124)},
+  ground2(ax,ay,n,b){const P=[[226,206,160],[234,216,172],[242,226,184]];let c=P[Math.min(2,Math.floor(n*2.6+b*.8))].slice();if(mfh(ax,ay,125)<.006)c=[255,250,236];return c},
+  path(ax,ay,n,b){return rmFlag(ax,ay,b,[[196,160,120],[184,148,110],[206,172,132],[120,90,60]],5801)},
+  plaza(ax,ay,n,b,ctx2,wx,wy){const P=rmPlazaPx(ctx2.R,wx,wy);if(!P)return rmFlag(ax,ay,b,[[214,196,170],[204,186,160],[222,206,180],[150,120,90]],5802);const d=P.d,a=P.a;
+    if(d>.9)return d<.92||d>.98?[230,190,60]:Math.floor((a+3.2)/(Math.PI/16))%3===0?[200,48,40]:Math.floor((a+3.2)/(Math.PI/16))%3===1?[232,192,64]:[42,138,74];
+    if(d<.18){const st=Math.abs(Math.cos(a*4))*(.18-d)>.02;return st?[232,192,64]:[200,48,40]}const wv=Math.sin(a*8+d*20);if(d>.5&&d<.6)return wv>0?[200,48,40]:[232,192,64];
+    return rmFlag(ax,ay,b,[[222,206,182],[212,196,172],[230,216,194],[160,130,100]],5803)},
+  liquid(ax,ay,n,b,ctx2){return rmLiquid(ctx2,ax,ay,b,[90,190,190],[40,140,170],[20,90,130],[220,240,230],5804)},
+  fall(ax,ay){const r=mfh(ax>>1,(ay/5)|0,5805);return r<.3?[250,255,255]:r<.65?[180,230,240]:[120,190,220]},
+  bridge(ax,ay,n,b,ctx2){return rmBridgePx(ax,ay,b,ctx2,[[168,116,64],[150,100,54],[96,62,34],[200,48,40]])},
+  stairs(ax,ay,n,b){return rmStairs(ax,ay,b,[[214,190,150],[176,150,112],[96,74,50]])},
+  face(ax,ay,fd,ft,n,b){return rmFaceStd(ax,ay,fd,ft,n,b,{sd:5806,f:[[150,104,70],[132,90,60],[166,120,84]],lip:[150,210,110],drip:[70,140,60],acc:[[90,70,50]],accD:.006})},
+  air(R,t,cx,cy,vw,vh){const ts=t/1000,nk=nightK();for(let i=0;i<10;i++){const x=cx+((hr(i,1,7901)*vw+ts*8+Math.sin(ts*2+i)*10)%vw),y=cy+((hr(i,2,7901)*vh+Math.cos(ts*1.7+i)*8+vh)%vh);
+    if(nk>.4){ctx.globalCompositeOperation='lighter';drawRadial(x,y,4,'255,240,140',.5*Math.max(0,Math.sin(ts*2+i)),0);ctx.globalCompositeOperation='source-over'}else{ctx.fillStyle=['#ff8a3a','#f0d040','#ffffff'][i%3];const f=Math.sin(ts*12+i)>0?2:1;ctx.fillRect(x-f,y,f,1);ctx.fillRect(x+1,y,f,1)}}}};
+
+
+/* =====================================================================
+   LEGEND REALM MAPS: 5 realms, 5 maps each
+   ===================================================================== */
+const RM_SELL={moon:'Sell moon goods to Kuneho in Mayari’s City.'};
+function rmNpcView(n){if(n.fn)return n.fn(n);if(n.sell){const S=n.sell;return mSellView(n,S.cats,S.e,S.bg,S.sub,n.lines)}return birTalk(n,n.lines||['…'])}
+const O_=(sk,hs,hc,tp,tc,bt,bc,g=1,b=1)=>({sk,g,b,ht:1,hs,hc,tp,tc,bt,bc,sh:g?0:1,gl:0,nk:g?3:0,hat:0,hac:0});
+/* teleport list: one section per legend realm */
+{const gi=TP_GROUPS.findIndex(G=>G.g==='legend');if(gi>=0)TP_GROUPS.splice(gi,1);
+  TP_GROUPS.push({g:'r_bir',n:'Isla Biringan',e:'🐓',sub:'Realm of the Sarimanok'},{g:'r_sky',n:'Kalangitan',e:'🦅',sub:'Realm of the Minokawa'},{g:'r_sea',n:'Kaharian ng Kataw',e:'🦎',sub:'Realm of the Abyssal Axolotl'},{g:'r_cave',n:'Kailaliman',e:'🐐',sub:'Realm of the Sigbin'},{g:'r_moon',n:'Kabuwanan',e:'🌙',sub:'Realm of the Lunar Kirin'});
+  for(const P of TP_PLACES){if(P.k==='bir')P.g='r_bir';if(P.k==='sky')P.g='r_sky';if(P.k==='ilalim')P.g='r_cave';if(P.k==='deep'||P.k==='kataw')P.g='r_sea'}
+  for(const G of TP_GROUPS)if(TP_OPEN[G.g]===undefined)TP_OPEN[G.g]=G.g==='town'||G.g==='mount'}
+const rmItem=(id,n,e,p,tier,cat,desc)=>{ITEMS[id]={id,n,e,p,tier,cat,stack:99,desc}};
+const rmTrophy=(id,n,e,desc)=>{ITEMS[id]={id,n,e,p:0,tier:'legendary',cat:'trophy',stack:1,keep:1,desc}};
+/* a relic pedestal row that lights up as you collect a realm's relics */
+function rmPedRow(R,qid,list,img){const Q=RM_QUEST[qid];R.anim=(R.anim||[]).concat(list.map(([x,y],k)=>({y:y*T+15,draw:t=>{const w=wal(),lit=k===0&&Q.firstLit||rmQuestDone(qid)||!!((w.relic||{})[Q.relics[k-(Q.firstLit?1:0)]]);ctx.drawImage(img(lit),x*T-2,y*T+16-28,20,28);if(lit){ctx.globalCompositeOperation='lighter';drawRadial(x*T+8,y*T-6,16,Q.rgb,.35+.08*Math.sin(t/300+k),0);ctx.globalCompositeOperation='source-over'}}})));
+  for(const[x,y]of list)R.s.map[y*R.w+x]=26}
+
+/* =============================== KABUWANAN (Moon) =============================== */
+rmItem('batongbuwan','Batong Buwan','🌑',60,'uncommon','moon','A moonstone that glows softly in the dark. Kuneho in Mayari’s City buys moon goods.');
+rmItem('bulaklakbuwan','Bulaklak ng Buwan','🌼',22,'common','moon','A pale moon flower from the Crater Gardens. It smells of rain and silver.');
+rmItem('kawayangpilak','Kawayang Pilak','🎋',18,'common','moon','A stalk of silver bamboo that rings like a bell when tapped.');
+rmItem('isdangtala','Isdang Tala','⭐',140,'rare','moon','A star fish from the pools of the Sea of Tranquility. It twinkles in your bag.');
+rmItem('alikabok','Alikabok ng Bituin','✨',120,'rare','moon','Stardust, swept up where shooting stars land.');
+rmTrophy('koronamayari','Korona ni Mayari','👑','The silver crown of the moon goddess, given to the one who brought back the seven moons.');
+RM_QUEST.moon={e:'🌕',piece:'Moon Shard',where:'the Temple of the Seven Moons',rgb:'230,240,255',firstLit:1,relics:['ms1','ms2','ms3','ms4','ms5','ms6'],coins:15000,prize:'koronamayari',
+  ask:'Long ago the Bakunawa swallowed six of the seven moons. Only one still shines on this altar.',hint:'The shards are hidden across Kabuwanan: by the Moon Gate, in Mayari’s City, in the craters, out on the Sea of Tranquility, here in the ruins, and one is kept by Tala.',
+  win:'One by one you set the shards on the pedestals… and all seven moons rise and shine again! Mayari herself places her silver crown in your hands.',news:'restored the Seven Moons of Kabuwanan!',doneT:'The seven moons shine',doneS:'Kabuwanan is whole again, thanks to you.'};
+RM_RELICS.push({id:'ms1',q:'moon',sc:'moon_gate',x:56,y:21},{id:'ms2',q:'moon',sc:'moon_city',x:74,y:47},{id:'ms3',q:'moon',sc:'moon_garden',x:52,y:33},{id:'ms4',q:'moon',sc:'moon_sea',x:34,y:13},{id:'ms5',q:'moon',sc:'moon_temple',x:54,y:27});
+
+/* 1. Pintuan ng Buwan: the Moon Gate, where the Lunar Kirin lands */
+rmDefine({id:'moon_gate',realm:'moon',parent:'b5',name:'Pintuan ng Buwan',sub:'The Moon Gate, where the Kirin lands',w:64,h:44,bg:'#0a0a20',base:[K_VOID,0],
+  hello:'The Lunar Kirin leaps into the moonbeam… and lands softly on the Moon! Welcome to Kabuwanan. The great Crescent Gate to the north leads to Mayari’s City.',
+  ops:[['ell',32,25,28,17,K_GROUND,1],['ell',32,11,15,7,K_GROUND,2],['rect',29,0,35,8,K_PATH,2],['ell',52,23,7,5,K_G2,2],['ell',12,30,7,5,K_G2,1],['ell',32,31,5,3.2,K_PLAZA,1],
+    ['path',[[32,8],[32,28]],2],['path',[[36,31],[46,29],[51,28]],2],['path',[[27,31],[18,31]],2],['ell',44,36,3,2,K_LIQ,1]],
+  plz:[{x:32,y:31,rx:5,ry:3.2}],stairs:[[31,17,2],[50,27,2]],ledges:[[54,57,27]],
+  props:[['gate',30,6],['lamp',29,12],['lamp',34,12],['lamp',30,21],['lamp',33,21],['lamp',27,28],['lamp',37,28],['lamp',47,27],['earth',1,1],['rock',20,24,0],['rock',45,21,1],['rock',8,24,2],['flower',14,28,0],['flower',10,32,1],['tree',53,20,1],['tree',57,24,0]],
+  scatter:[['rock',10],['flower',12],['tree',7]],
+  spots:[[20,22,'batongbuwan'],[44,31,'batongbuwan'],[11,30,'bulaklakbuwan'],[55,25,'alikabok']],way:[38,33],spawn:[32,31],
+  npcs:[{k:'bantay',name:'Bantay ng Buwan',x:26,y:31.4,acc:'moon',o:O_(1,4,8,6,6,1,6,0,0),lines:['Halt, traveller… ah, you came on the Lunar Kirin. Then the Moon welcomes you.','Through the Crescent Gate lies Mayari’s City. Beyond it: the Crater Gardens to the west, the Sea of Tranquility to the east, and the Temple of the Seven Moons far to the north.','Stand on the landing ring when you want to ride the moonbeam back down to the Peak.']}],
+  acts:[{x:32,y:31,r:14,label:'🌍 Return to Earth',fn:()=>{goScene('b5',13*T,4*T,0);addLog('Plaza','You ride the moonbeam back down to the Peak.',true,true)}}],
+  exits:[{side:'n',r:[29,35],to:'moon_city',at:[42,54.4],d:3}],signs:[[32,27.4,'PINTUAN NG BUWAN']]});
+
+/* 2. Lungsod ni Mayari: the moon city */
+rmDefine({id:'moon_city',realm:'moon',parent:'b5',name:'Lungsod ni Mayari',sub:'The moon city and Mayari’s palace',w:84,h:56,bg:'#0a0a20',base:[K_VOID,0],
+  hello:'Welcome to Lungsod ni Mayari, the city of the moon goddess! Her palace stands on the high terrace. The market is by the moonlight canal.',
+  ops:[['ell',42,30,40,25,K_GROUND,1],['rect',26,3,58,17,K_GROUND,2],['rect',54,0,58,3,K_PATH,2],['rect',0,22,4,25,K_PATH,1],['rect',79,22,83,25,K_PATH,1],
+    ['rect',6,31,78,32,K_LIQ,1],['ell',42,24,7,4.6,K_PLAZA,1],['hset',3,42,81,55,0],['ell',72,47,6,4,K_G2,1],
+    ['bridge',[[42,30],[42,33]],3,1],['bridge',[[12,30],[12,33]],2,1],['bridge',[[70,30],[70,33]],2,1],['path',[[42,17],[42,29]],3],['path',[[0,23.5],[84,23.5]],2],['path',[[42,33],[42,56]],3],['path',[[30,14],[56,14],[56,3]],2],['path',[[12,23],[12,48]],2],['path',[[70,23],[70,44]],2]],
+  ops2:null,plz:[{x:42,y:24,rx:7,ry:4.6}],
+  stairs:[[41,17,3],[41,41,3],[69,41,2],[11,41,2],[71,45,2]],ledges:[[75,77,45]],
+  props:[['palace',35,6],['house',8,18,0],['house',16,19,1],['house',60,18,2],['house',66,19,0],['house',6,35,1],['house',15,36,2],['house',59,35,0],['house',67,36,1],['house',20,44,2],['house',58,46,0],
+    ['stall',30,38,0],['stall',36,38,1],['stall',48,38,0],['stall',54,38,1],['lamp',37,20],['lamp',46,20],['lamp',37,28],['lamp',46,28],['lamp',40,35],['lamp',44,35],['lamp',27,23],['lamp',57,23],['lamp',40,44],['lamp',44,44],['lamp',32,12],['lamp',52,12],
+    ['tree',29,8,0],['tree',55,8,2],['tree',28,15,1],['tree',57,15,1],['tree',72,46,1],['tree',76,49,0]],
+  bridges:null,scatter:[['tree',8],['rock',6],['flower',10]],
+  spots:[[22,27,'bulaklakbuwan'],[64,27,'batongbuwan'],[32,47,'kawayangpilak']],way:[47,26],spawn:[56.5,2],
+  npcs:[{k:'mayari',name:'Mayari',x:42,y:15.2,acc:'crown',o:O_(1,2,6,6,6,0,6),lines:['I am Mayari, goddess of the moon. Welcome to my city, friend of the Kirin.','Once there were seven moons. The Bakunawa rose from the sea and swallowed six of them. Only one remains.','If you can find the six Moon Shards and set them on the pedestals in the Temple of the Seven Moons, the sky will be whole again.']},
+    {k:'kuneho',name:'Kuneho',x:33,y:40.6,acc:'rabbit',o:O_(3,6,0,4,1,0,2),sell:{cats:['moon'],e:'🐇',bg:'#4a4a9a',sub:'Moon goods · buys moonstones, flowers, bamboo, stardust and star fish'},lines:['Mabuhay! Kuneho buys all moon goods. Hop hop!','Moonstones by the gate, flowers in the craters, star fish out on the quiet sea. Bring them all!']},
+    {k:'bulan',name:'Bulan',x:46,y:25.6,acc:'moon',o:O_(0,0,0,0,0,1,0,0,0),lines:['I am Bulan, Mayari’s brother. Some nights I am the moon, some nights she is.','The canal carries moonlight, not water. Dip your hand in and it will glow for an hour.']},
+    {k:'mochi',name:'Aling Mochi',x:37,y:40.6,acc:'rabbit',o:O_(2,4,1,2,4,0,4),lines:['Moon cakes! Fresh mochi pounded by moonlight!','My grandmother pounded rice for the gods on the Moon. Now I pound it for travellers like you.']}],
+  exits:[{side:'s',r:[40,44],to:'moon_gate',at:[32,2],d:0},{side:'n',r:[54,58],to:'moon_temple',at:[32,45.4],d:3},{side:'w',r:[21,26],to:'moon_garden',at:[70,24.5],d:1},{side:'e',r:[21,26],to:'moon_sea',at:[1.8,23.5],d:2}],
+  signs:[[42,18.8,'PALASYO NI MAYARI'],[42,29.2,'LUNGSOD NI MAYARI'],[42,36,'Pamilihan ng Buwan'],[2,21.2,'← Crater Gardens'],[81,21.2,'Sea of Tranquility →'],[56.5,1.2,'↑ Temple']]});
+
+/* 3. Hardin ng Liwanag: the crater gardens and the moon rabbits' village */
+rmDefine({id:'moon_garden',realm:'moon',parent:'b5',name:'Hardin ng Liwanag',sub:'Crater gardens and the moon rabbits',w:72,h:50,bg:'#0a0a20',base:[K_VOID,0],
+  hello:'The Crater Gardens glow with moon flowers. Climb down into the craters, and say hello to the moon rabbits in their burrows.',
+  ops:[['ell',36,25,34,22,K_G2,1],['rect',66,22,71,26,K_PATH,1],['ell',20,18,8,6,K_GROUND,0],['ell',48,30,10,7,K_GROUND,0],['ell',22,37,6,4.5,K_GROUND,0],['ell',59,15,8,6,K_GROUND,2],
+    ['path',[[71,24.5],[58,24.5],[48,22],[36,24],[22,26],[20,22]],2],['path',[[58,24],[58,19]],2],['ell',48,32,2.4,1.6,K_LIQ,0]],
+  stairs:[[19,11,2],[47,22,2],[21,31,2],[57,19,2]],ledges:[[62,64,19]],
+  props:[['burrow',53,10],['burrow',60,9],['burrow',56,14],['burrow',63,14],['stall',58,18,1],['lamp',55,18],['lamp',61,18],['lamp',36,22],['lamp',28,26],['lamp',44,26],
+    ['tree',10,10,2],['tree',30,8,0],['tree',12,40,1],['tree',36,44,2],['tree',64,34,0]],
+  scatter:[['flower',30,[K_G2]],['tree',10],['rock',8,[K_GROUND]]],
+  spots:[[18,19,'bulaklakbuwan'],[30,14,'bulaklakbuwan'],[40,40,'bulaklakbuwan'],[12,28,'kawayangpilak'],[26,44,'kawayangpilak'],[51,31,'alikabok']],spawn:[69,24.5],
+  npcs:[{k:'lolakuneho',name:'Lola Kuneho',x:59,y:21.6,acc:'rabbit',o:O_(4,6,0,6,2,0,6),lines:['Welcome to our burrows, little one! We moon rabbits have tended these gardens for a thousand years.','The craters were made when the Bakunawa thrashed its tail. We filled them with flowers so they would stop being sad.','They say a Moon Shard fell into the biggest crater, by the little moonlight pool.']},
+    {k:'hardinero',name:'Hardinero',x:34,y:25.6,acc:'moon',o:O_(2,0,2,3,3,1,3,0,0),lines:['Careful where you step, the moon flowers bruise easily.','The silver bamboo grows where the craters are deepest. Tap it, it rings!']}],
+  exits:[{side:'e',r:[21,27],to:'moon_city',at:[1.8,23.5],d:2}],signs:[[60,8.2,'Nayon ng Kuneho'],[48,21.4,'Malaking Bunganga']]});
+
+/* 4. Dagat ng Katahimikan: floating isles over the silver sea, and Tala's observatory */
+rmDefine({id:'moon_sea',realm:'moon',parent:'b5',name:'Dagat ng Katahimikan',sub:'Floating isles and Tala’s observatory',w:80,h:48,bg:'#0a0a20',base:[K_VOID,0],
+  hello:'The Sea of Tranquility: islands of moon rock drift in the starlight, joined by bridges of light. Tala’s observatory stands on the tallest isle.',
+  ops:[['ell',13,24,10,8,K_GROUND,1],['rect',0,22,4,25,K_PATH,1],['ell',36,35,9,6,K_G2,1],['ell',56,23,11,9,K_GROUND,1],['hell',56,19,9,5.5,2],['ell',34,13,7,5,K_G2,2],['ell',70,36,8,6,K_G2,2],
+    ['bridge',[[16,30.5],[30,30.5]],2,1],['bridge',[[42,31.5],[52,31.5]],2,1],['bridge',[[40,15.5],[51.5,15.5]],2,2],['bridge',[[64,19.5],[72.5,19.5],[72.5,31]],2,2],
+    ['ell',68,36,1.6,1.2,K_LIQ,2],['ell',73,38,1.5,1,K_LIQ,2],['ell',70,33,1.2,.9,K_LIQ,2],['path',[[3,23.5],[13,24]],2]],
+  stairs:[[56,23,2]],
+  props:[['observatory',52,13],['earth',2,36],['lamp',53,20],['lamp',60,20],['lamp',15,21],['lamp',38,32],['rock',9,27,0],['rock',33,37,1],['tree',38,11,0],['tree',72,33,1],['flower',66,38,0],['flower',30,12,1]],
+  scatter:[['rock',6,[K_GROUND]],['flower',8,[K_G2]]],
+  spots:[[66,37,'isdangtala'],[72,39.5,'isdangtala'],[71,34.5,'isdangtala'],[16,26,'alikabok'],[40,36,'alikabok'],[58,27,'batongbuwan']],spawn:[2,23.5],
+  npcs:[{k:'tala',name:'Tala',x:59,y:21.4,acc:'star',o:O_(1,2,3,6,4,0,4),fn:n=>{const w=wal();w.relic=w.relic||{};if(!w.relic.ms6){rmTakeRelic({id:'ms6',q:'moon'});birTalk(n,['I am Tala, keeper of the stars. I have watched you cross the light bridges.','When the Bakunawa swallowed the moons, one shard fell into my telescope. Take it. It belongs with its sisters in the temple.'])}else birTalk(n,['The stars are brighter tonight. I think they know what you are doing.','Fish the star pools on the far isle. The fish there are made of starlight.'])}},
+    {k:'bantala',name:'Bituin',x:14,y:22.6,acc:'star',o:O_(0,4,5,2,5,1,1,0,0),lines:['Walk the bridges of light, but don’t look down. There is no bottom to this sea.','The tall isle is Tala’s. The little one up north has something shiny on it.']}],
+  exits:[{side:'w',r:[21,26],to:'moon_city',at:[81.2,23.5],d:1}],signs:[[56,11.6,'Obserbatoryo ni Tala'],[70,30.2,'Mga Lawa ng Tala']]});
+
+/* 5. Templo ng Pitong Buwan: the temple of the seven moons */
+rmDefine({id:'moon_temple',realm:'moon',parent:'b5',name:'Templo ng Pitong Buwan',sub:'The temple of the seven moons',w:64,h:48,bg:'#0a0a20',base:[K_VOID,0],
+  hello:'The Temple of the Seven Moons rises in three tiers. Six of its seven pedestals are dark. The stone Bakunawa still guards the stairs.',
+  ops:[['ell',32,28,27,18,K_GROUND,1],['rect',30,43,34,47,K_PATH,1],['rect',14,9,50,22,K_GROUND,2],['rect',22,3,42,12,K_PLAZA,3],['ell',54,27,5,4,K_G2,2],
+    ['path',[[32,47],[32,23]],3],['path',[[32,22],[32,13]],3],['path',[[38,30],[50,29]],2]],
+  plz:[{x:32,y:7.5,rx:10,ry:4.5}],stairs:[[31,22,3],[31,12,3],[50,30,2]],ledges:[[55,58,30]],
+  props:[['bakhead',10,31],['bakhead',44,36],['lamp',29,25],['lamp',35,25],['lamp',29,35],['lamp',35,35],['lamp',20,15],['lamp',44,15],['rock',18,24,0],['rock',46,24,2],['rock',12,40,1],['tree',16,11,0],['tree',48,11,2]],
+  scatter:[['rock',8,[K_GROUND]],['flower',8]],
+  spots:[[22,30,'batongbuwan'],[42,40,'alikabok']],way:[38,40],spawn:[32,45],
+  npcs:[{k:'pari',name:'Paring Buwan',x:27,y:14.6,acc:'moon',o:O_(0,0,8,0,0,1,0,0,0),lines:['Shh… this is a holy place. Six moons were swallowed, but their shards are still somewhere in Kabuwanan.','Set the shards on the pedestals at the top of the temple. Touch the bright pedestal in the middle when you have them all.']}],
+  acts:[{x:32,y:6.6,r:22,label:()=>rmQuestDone('moon')?'🌕 Seven moons':'🌕 Offer the shards',fn:()=>rmQuestAct('moon')}],
+  exits:[{side:'s',r:[30,34],to:'moon_city',at:[56.5,1.6],d:0}],signs:[[32,2.6,'TEMPLO NG PITONG BUWAN']]});
+rmPedRow(RM.moon_temple,'moon',[[32,5],[28,6],[36,6],[25,8],[39,8],[23,10],[41,10]],lit=>(moonSprites(),MOON_SP.ped[lit?1:0]));
+WAYS.moon_temple=RM.moon_temple.wayObj;
+
+/* the moon flight: ride the Lunar Kirin on the Peak at night */
+function RM_MOON_TARGET(){if(me.scene!=='b5'||me.mount!=='bakunawa')return null;if(nightK()<.5)return{kind:'rm',label:'🌙 Moon is not up',fn:()=>toast('🌙 Wait for night','The moonbeam only reaches the Peak at night. Come back after sunset.')};
+  return{kind:'rm',label:'🌙 Fly to the Moon',fn:()=>{try{sfx('ann')}catch(e){}myBubble={t:'🦌 To the Moon!',time:performance.now()};rmGo('moon_gate',[32,31],3)}}}
+
+/* =============================== KALANGITAN (sky): 4 new maps =============================== */
+rmItem('gintonguhay','Gintong Uhay','🌾',20,'common','sky','A golden ear of cloud rice from the terraces. Tala in Kalangitan buys sky goods.');
+rmItem('perlasulap','Perlas ng Ulap','🫧',55,'uncommon','sky','A pearl made of hardened cloud. It floats if you let go of it.');
+rmItem('kidlatbato','Batong Kidlat','⚡',130,'rare','sky','A thunderstone from the Storm Spire. It crackles when it rains.');
+rmTrophy('balahibongaraw','Balahibo ng Araw','🪶','A golden feather of the Minokawa, warm as the morning sun.');
+RM_QUEST.sky={e:'☀️',piece:'Sun Feather',where:'the Minokawa’s nest',rgb:'255,230,140',relics:['sf1','sf2','sf3','sf4'],coins:12000,prize:'balahibongaraw',
+  ask:'Every eclipse, the Minokawa sheds four Sun Feathers. Without them, the sun cannot rise over the clouds.',hint:'They drift down on the Cloud Terraces, the Sky Harbor, the Storm Spire and around this eyrie.',
+  win:'You lay the four Sun Feathers in the great nest. The clouds part, the sun and moon shine side by side, and a golden feather drifts down into your hands.',news:'returned the Sun Feathers to the Minokawa!',doneT:'The sun shines on Kalangitan',doneS:'The Minokawa remembers your kindness.'};
+RM_RELICS.push({id:'sf1',q:'sky',sc:'sky_terraces',x:60,y:11},{id:'sf2',q:'sky',sc:'sky_harbor',x:67,y:28},{id:'sf3',q:'sky',sc:'sky_spire',x:18,y:26},{id:'sf4',q:'sky',sc:'sky_eyrie',x:54,y:20});
+rmDefine({id:'sky_terraces',realm:'sky',parent:'sky',name:'Hagdang Palayan ng Ulap',sub:'Rice terraces in the clouds',w:76,h:50,bg:'#5a90d8',base:[K_VOID,0],
+  hello:'Hagdang Palayan ng Ulap: rice terraces carved into the clouds, like Banaue in the sky. Water spills from paddy to paddy in little waterfalls.',
+  ops:[['ell',38,26,35,21,K_GROUND,1],['hset',0,0,75,31,2],['hset',0,0,75,21,3],['rect',14,13,26,17,K_LIQ,3],['rect',42,13,56,17,K_LIQ,3],['rect',44,18,58,21,K_LIQ,3],['rect',8,24,30,28,K_LIQ,2],['rect',46,24,66,31,K_LIQ,2],['rect',18,38,30,42,K_LIQ,1],
+    ['rect',66,36,75,39,K_PATH,1],['path',[[38,50],[38,4]],2],['path',[[38,40],[66,37.5]],2]],
+  stairs:[[37,31,2],[37,21,2]],
+  props:[['house',8,33,0],['house',13,35,1],['house',52,34,2],['house',58,33,0],['house',31,23,1],['mill',31,35],['mill',45,35],['stall',34,44],['stall',42,44],['ped',38,8],
+    ['lamp',35,24],['lamp',40,24],['lamp',35,33],['lamp',40,33],['lamp',35,43],['lamp',40,43],['lamp',35,12],['lamp',40,12]],
+  scatter:[['tree',14]],spots:[[12,30,'gintonguhay'],[50,22,'gintonguhay'],[27,19,'gintonguhay'],[61,33,'gintonguhay'],[24,36,'perlasulap'],[56,9,'perlasulap']],spawn:[38,45],
+  npcs:[{k:'magsasaka',name:'Magsasaka Ulan',x:30,y:45.4,acc:'halo',o:O_(2,0,0,3,2,1,2,0,0),lines:['Rice grows best above the clouds. The sun is closer and the rain is free!','Each terrace spills into the one below. My grandfather carved them with a feather and a lot of patience.','To the east is the Sky Harbor, where the balangay boats sail between the islands.']}],
+  gates:[{x:38,y:47,to:'sky',label:'☁ Back to Kalangitan',back:1}],
+  exits:[{side:'e',r:[36,39],to:'sky_harbor',at:[1.8,20.5],d:2}],signs:[[38,3.4,'HAGDANG PALAYAN'],[72,35.2,'Sky Harbor →']]});
+rmDefine({id:'sky_harbor',realm:'sky',parent:'sky',name:'Daungan ng Langit',sub:'The sky harbor of the balangay boats',w:80,h:48,bg:'#5a90d8',base:[K_VOID,0],
+  hello:'Daungan ng Langit, the Sky Harbor! Balangay boats with cloud sails are moored at the piers. North, a bridge leads toward the Storm Spire.',
+  ops:[['ell',40,26,16,11,K_GROUND,1],['ell',14,20,8,6,K_GROUND,1],['ell',66,30,9,7,K_G2,1],['hell',66,28,5,4,2],['ell',40,7,9,5,K_GROUND,1],['ell',40,26,5,3.4,K_PLAZA,1],
+    ['bridge',[[21,22.5],[26,22.5]],2,1],['bridge',[[54,30.5],[58,30.5]],2,1],['bridge',[[40.5,11.5],[40.5,16]],2,1],['rect',0,19,7,22,K_PATH,1],['rect',38,0,42,3,K_PATH,1],
+    ['bridge',[[33,36.5],[33,42]],2,1],['bridge',[[47,36.5],[47,42]],2,1],['bridge',[[66,36.5],[66,42]],2,1],
+    ['path',[[7,20.5],[14,21],[26,22.5],[40,26],[54,30.5]],2],['path',[[40,16],[40,26]],2],['path',[[40,2],[40,12]],2]],
+  plz:[{x:40,y:26,rx:5,ry:3.4}],stairs:[[66,32,2]],
+  props:[['boat',34,38],['boat',48,38],['boat',60,38],['house',27,27,0],['house',49,27,1],['stall',33,20],['stall',47,20],['mill',16,17],['lamp',35,24],['lamp',45,24],['lamp',35,29],['lamp',45,29],['lamp',39,13],['lamp',42,13],['tree',44,6],['tree',36,6]],
+  scatter:[['tree',6]],spots:[[12,22,'perlasulap'],[69,28,'perlasulap'],[38,6,'gintonguhay']],
+  npcs:[{k:'habagat',name:'Kapitan Habagat',x:40,y:33.4,acc:'halo',o:O_(0,0,0,0,0,1,0,0,0),lines:['Ahoy! I sail the balangay between the sky islands. The wind is my oar.','The east isle has a little hill. Something golden landed there during the last eclipse.']},
+    {k:'ateulap',name:'Ate Ulap',x:33,y:21.6,acc:'halo',o:O_(1,2,3,5,5,0,5),sell:{cats:['sky'],e:'☁️',bg:'#3a7ab8',sub:'Sky goods · buys cloud rice, cloud pearls, thunderstones and more'},lines:['Welcome to my stall! I buy anything from the sky.','Cloud rice from the terraces, cloud pearls, thunderstones from the spire. I pay well!']}],
+  exits:[{side:'w',r:[19,22],to:'sky_terraces',at:[73,37.5],d:1},{side:'n',r:[38,42],to:'sky_spire',at:[32,53.4],d:3}],signs:[[40,22,'DAUNGAN NG LANGIT'],[40,1.2,'↑ Storm Spire']]});
+rmDefine({id:'sky_spire',realm:'sky',parent:'sky',name:'Tore ng Unos',sub:'The Storm Spire',w:64,h:56,bg:'#4a78c0',base:[K_VOID,0],
+  hello:'Tore ng Unos, the Storm Spire. Thunder rolls around its tiers. Climb all the way up to find the path to the Minokawa’s eyrie.',
+  ops:[['ell',32,36,24,17,K_GROUND,1],['ell',32,26,16,10,K_GROUND,2],['ell',32,17,10,6,K_PLAZA,3],['rect',35,0,38,12,K_PATH,3],['rect',30,50,34,55,K_PATH,1],
+    ['path',[[32,55],[32,44],[20,40],[20,34]],2],['path',[[20,31],[24,25],[40,25],[40,22]],2]],
+  plz:[{x:32,y:17,rx:10,ry:6}],stairs:[[20,32,2],[40,20,2]],ledges:[[16,18,30]],
+  props:[['spire',28,8],['house',42,26,2],['lamp',26,14],['lamp',39,14],['lamp',30,42],['lamp',34,42],['lamp',22,29],['lamp',38,23]],
+  scatter:[['tree',10]],spots:[[24,16,'kidlatbato'],[40,17,'kidlatbato'],[30,21,'kidlatbato'],[12,40,'perlasulap']],
+  npcs:[{k:'kidlat',name:'Bantay Kidlat',x:34,y:20.6,acc:'halo',o:O_(3,0,8,0,0,1,0,0,0),lines:['I guard the spire. When lightning strikes the top, I catch the thunderstones that fall.','The path north leads to the eyrie of the Minokawa. Go gently. It is a very big bird.']}],
+  exits:[{side:'s',r:[30,34],to:'sky_harbor',at:[40,1.8],d:0},{side:'n',r:[35,38],to:'sky_eyrie',at:[36,45.4],d:3}],signs:[[32,10,'TORE NG UNOS']],
+  glowFx(t){const k=(t/1000)%7;if(k<.18||(k>.32&&k<.4)){ctx.fillStyle=`rgba(255,255,255,${k<.18?.22:.12})`;ctx.fillRect(camX-50,camY-50,2000,2000);ctx.strokeStyle='rgba(255,255,220,.9)';ctx.lineWidth=1;ctx.beginPath();let x=29.5*T,y=8.5*T-80;ctx.moveTo(x,y);for(let i=0;i<6;i++){x+=(hr(i,Math.floor(t/7000),31)-.5)*14;y+=10;ctx.lineTo(x,y)}ctx.stroke()}}});
+rmDefine({id:'sky_eyrie',realm:'sky',parent:'sky',name:'Pugad ng Minokawa',sub:'The eyrie of the Minokawa',w:72,h:48,bg:'#5a90d8',base:[K_VOID,0],
+  hello:'Pugad ng Minokawa: the great nest above the world, where the sun and the moon pass close by. Bring the Sun Feathers to the nest.',
+  ops:[['ell',36,29,30,17,K_GROUND,1],['ell',36,23,20,11,K_G2,2],['ell',36,16,13,6,K_PLAZA,3],['rect',34,44,38,47,K_PATH,1],['path',[[36,47],[36,22]],2]],
+  plz:[{x:36,y:16,rx:13,ry:6}],stairs:[[35,33,3],[35,21,3]],
+  props:[['nest',30,10],['lamp',28,18],['lamp',44,18],['lamp',32,30],['lamp',40,30],['lamp',30,40],['lamp',42,40]],
+  scatter:[['tree',12]],spots:[[20,30,'perlasulap'],[52,32,'gintonguhay']],way:[44,36],
+  npcs:[{k:'silay',name:'Babaylan Silay',x:40,y:18.6,acc:'halo',o:O_(1,4,6,6,2,0,2),lines:['I am Silay, priestess of the Minokawa. Its wings are so wide they can hide the sun.','When the Minokawa is restless it swallows the moon, and we bang pots to make it spit it out again!','Bring the four Sun Feathers and lay them in the nest. Then the sky will shine again.']}],
+  acts:[{x:33.5,y:16.5,r:26,label:()=>rmQuestDone('sky')?'☀️ Sun Feathers':'☀️ Lay the feathers',fn:()=>rmQuestAct('sky')}],
+  exits:[{side:'s',r:[34,38],to:'sky_spire',at:[36.5,1.6],d:0}],signs:[[36,8.4,'PUGAD NG MINOKAWA']],
+  glowFx(t){const ts=t/1000;drawRadial(9*T,7*T,60,'255,210,110',.55,0);drawRadial(9*T,7*T,22,'255,250,220',.9,0);drawRadial(63*T,7*T,50,'200,220,255',.45,0);drawRadial(63*T,7*T,18,'250,252,255',.85,0)}});
+RM.sky_eyrie.anim=[{y:27*T,draw:t=>{const S=skySprites();ctx.drawImage(S.ped,36*T-8,27*T-22+16,32,22);drawLegendAt(ctx,'minokawa','idle',t/1000,36*T+8,27*T-3,1)}}];RM.sky_eyrie.s.map[26*72+36]=26;
+
+/* =============================== KAILALIMAN (Sigbin): 4 new maps =============================== */
+rmItem('kristalpula','Pulang Kristal','🔴',70,'uncommon','ilalim','A red crystal from the deep mines. Liwanag in Ilalim buys cave goods.');
+rmItem('salamin','Salaming Bulkan','🖤',150,'rare','ilalim','Volcanic glass from the Lake of Embers, black and sharp as a mirror.');
+rmItem('kabutengasul','Asul na Kabute','🍄',20,'common','ilalim','A blue mushroom from the Mushroom Forest. It glows when you whisper to it.');
+rmTrophy('pusongbalete','Buto ng Balete','🌰','A seed from the Heart of the Balete, the world tree under the mountain. It is warm, like something alive.');
+RM_QUEST.cave={e:'🌿',piece:'Golden Root',where:'the Heart of the Balete',rgb:'150,255,190',relics:['rg1','rg2','rg3','rg4'],coins:12000,prize:'pusongbalete',
+  ask:'The world tree’s heart is fading. Four of its golden roots were torn away when the mines were dug.',hint:'Look in the Crystal Mines, the Mushroom Forest, the Lake of Embers and around this cavern.',
+  win:'You press the four Golden Roots back into the Heart of the Balete. Light races up through the roots, the whole cavern breathes, and the tree gives you one of its seeds.',news:'healed the Heart of the Balete!',doneT:'The Balete is healed',doneS:'Its roots glow with new light.'};
+RM_RELICS.push({id:'rg1',q:'cave',sc:'cave_mines',x:30,y:18},{id:'rg2',q:'cave',sc:'cave_mushroom',x:56,y:15},{id:'rg3',q:'cave',sc:'cave_embers',x:60,y:12},{id:'rg4',q:'cave',sc:'cave_heart',x:12,y:30});
+function rmRails(g,fr,pts){for(let i=0;i<pts.length-1;i++){const[a,b]=pts[i],[c,d]=pts[i+1],L=Math.hypot(c-a,d-b)*32;for(let k=0;k<L;k+=10){const x=(a+(c-a)*k/L)*32,y=(b+(d-b)*k/L)*32;fr(x-6,y-2,12,5,'#4a3220')}
+  for(let k=0;k<L;k++){const x=(a+(c-a)*k/L)*32,y=(b+(d-b)*k/L)*32,h=Math.abs(c-a)>Math.abs(d-b);fr(h?x:x-5,h?y-5:y,2,2,'#9a90b0');fr(h?x:x+4,h?y+4:y,2,2,'#9a90b0')}}}
+rmDefine({id:'cave_mines',realm:'cave',parent:'ilalim',name:'Minahan ng Kristal',sub:'The crystal mines',w:72,h:50,bg:'#0a0812',base:[K_WALL,2],edgeK:K_WALL,
+  hello:'Minahan ng Kristal: the old crystal mines below Ilalim. Rails run through the tunnels, and red crystals glitter in the raised hall.',
+  ops:[['ell',14,26,10,8,K_GROUND,0],['rect',22,33,31,35,K_PATH,0],['ell',38,38,9,6,K_GROUND,0],['rect',46,33,50,35,K_PATH,0],['ell',58,30,11,9,K_GROUND,0],['ell',38,20,12,8,K_G2,1],['rect',36,28,40,33,K_GROUND,0],['rect',66,28,71,32,K_PATH,0]],
+  stairs:[[37,27,2]],
+  props:[['scaffold',44,15],['cart',20,30],['cart',54,26],['lamp',10,22],['lamp',18,22],['lamp',26,32],['lamp',34,36],['lamp',42,36],['lamp',52,32],['lamp',62,26],['lamp',30,16],['lamp',46,21],['mon',38,13]],
+  scatter:[['crys',14,[K_GROUND,K_G2]],['shroom',4,[K_GROUND]]],
+  spots:[[34,16,'kristalpula'],[44,24,'kristalpula'],[61,34,'kristalpula'],[10,24,'kabutengasul'],[38,41,'kristal']],
+  npcs:[{k:'piko',name:'Mang Piko',x:15,y:29.4,acc:'lantern',o:O_(4,0,0,0,0,1,0,0,0),lines:['These mines are older than Ilalim. The Sigbin dug the first tunnel, so they say.','Red crystals grow in the raised hall. Take the stairs up from the pit.','East through the tunnel is the Mushroom Forest. Mind the spores, they make you sneeze glitter.']}],
+  gates:[{x:8,y:24,to:'ilalim',label:'⛏ Back to Ilalim',back:1}],
+  exits:[{side:'e',r:[28,32],to:'cave_mushroom',at:[1.8,26],d:2}],signs:[[38,10.4,'MINAHAN NG KRISTAL']],
+  decor(g,fr){rmRails(g,fr,[[6,31],[22,34],[31,34],[38,38],[50,34],[58,30],[70,30]])}});
+rmDefine({id:'cave_mushroom',realm:'cave',parent:'ilalim',name:'Gubat ng Kabute',sub:'The giant mushroom forest',w:76,h:52,bg:'#0a0812',base:[K_WALL,2],edgeK:K_WALL,
+  hello:'Gubat ng Kabute: a forest of giant glowing mushrooms, climbing up in terraces of moss.',
+  ops:[['ell',38,28,34,21,K_G2,0],['hell',38,20,24,10,1],['hell',38,14,14,5,2],['ell',58,38,6,4,K_LIQ,0],['rect',0,24,5,28,K_PATH,0],['rect',70,24,75,28,K_PATH,0],
+    ['path',[[0,26],[20,31],[38,33],[56,31],[75,26]],2],['path',[[38,33],[38,10]],2]],
+  stairs:[[37,30,2],[37,19,2]],ledges:[[52,55,28]],
+  props:[['house',20,17,3],['house',50,17,4],['house',12,30,3],['stall',30,24],['lamp',35,22],['lamp',41,22],['lamp',35,12],['lamp',41,12],['lamp',20,32],['lamp',56,32],['shroom',28,13,0],['shroom',48,13,1],['shroom',24,40,1],['shroom',52,42,0]],
+  scatter:[['shroom',22],['crys',6]],
+  spots:[[16,36,'kabutengasul'],[30,28,'kabutengasul'],[46,26,'kabutengasul'],[62,30,'kabutengasul'],[40,8,'kristalpula']],
+  npcs:[{k:'lolakabute',name:'Lola Kabute',x:38,y:13.6,acc:'lantern',o:O_(3,6,0,6,3,0,3),lines:['Welcome, welcome! Mind the caps, they are older than me.','The blue mushrooms only glow when somebody talks to them. So I talk to them all day.','Past the east tunnel the air gets hot. That is the Lake of Embers.']},
+    {k:'batakabute',name:'Totoy Kabute',x:24,y:34.6,o:O_(2,1,4,1,1,1,1,0,0),lines:['I climbed the biggest mushroom once! Then it sneezed.','Lola says there is a golden root on the east terrace. You have to jump down from the top to reach the bottom bit.']}],
+  exits:[{side:'w',r:[24,28],to:'cave_mines',at:[69.6,30],d:1},{side:'e',r:[24,28],to:'cave_embers',at:[1.8,24],d:2}],signs:[[38,8.4,'GUBAT NG KABUTE']]});
+rmDefine({id:'cave_embers',realm:'cave',parent:'ilalim',name:'Lawa ng Baga',sub:'The lake of embers',w:72,h:48,bg:'#120806',base:[K_WALL,2],edgeK:K_WALL,liquid:'lava',dark:.42,
+  hello:'Lawa ng Baga: a lake of glowing lava. Stone bridges cross it. Keep to the path!',
+  ops:[['ell',36,24,32,19,K_GROUND,0],['ell',36,26,16,9,K_LIQ,0],['ell',14,16,9,6,K_GROUND,1],['ell',58,14,9,6,K_GROUND,1],
+    ['bridge',[[20,26.5],[52,26.5]],2,0],['bridge',[[36,17],[36,35]],2,0],['rect',0,22,5,26,K_PATH,0],['rect',34,0,38,6,K_PATH,0],
+    ['path',[[0,24],[20,26.5]],2],['path',[[52,26.5],[60,32]],2],['path',[[36,17],[36,0]],2],['path',[[36,35],[36,42]],2]],
+  stairs:[[14,21,2],[58,19,2]],
+  props:[['vent',10,34],['vent',24,38],['vent',48,38],['vent',62,34],['vent',20,10],['vent',52,9],['lamp',34,8],['lamp',38,8],['lamp',34,40],['lamp',38,40],['scaffold',62,28]],
+  scatter:[['crys',8],['vent',4]],
+  spots:[[22,35,'salamin'],[50,35,'salamin'],[12,14,'kristalpula'],[30,8,'salamin']],
+  npcs:[{k:'apoy',name:'Panday Apoy',x:60,y:33.6,acc:'lantern',o:O_(4,0,0,2,0,2,0,0,0),sell:{cats:['ilalim'],e:'🔥',bg:'#8a3a1a',sub:'Cave goods · buys crystals, volcanic glass and mushrooms'},lines:['Hot enough for you? I forge with lava. No coal needed!','Volcanic glass from the lake shore makes the sharpest tools. I buy it, and every other cave good too.']}],
+  exits:[{side:'w',r:[22,26],to:'cave_mushroom',at:[74.2,26],d:1},{side:'n',r:[34,38],to:'cave_heart',at:[32,45.4],d:3}],signs:[[36,15.6,'LAWA NG BAGA']],
+  glowFx(t){const R=RM.cave_embers,ts=t/1000;for(let i=0;i<R.liq.length;i+=9){const[x,y]=R.liq[i];drawRadial(x*T+8,y*T+8,26,'255,110,40',.14+.06*Math.sin(ts*1.5+x*.7+y),0)}}});
+rmDefine({id:'cave_heart',realm:'cave',parent:'ilalim',name:'Puso ng Balete',sub:'The heart of the world tree',w:64,h:48,bg:'#060a08',base:[K_WALL,2],edgeK:K_WALL,
+  hello:'Puso ng Balete: the roots of the world tree fill this cavern, and its heart glows softly… but it is fading.',
+  ops:[['ell',32,26,27,19,K_G2,0],['ell',32,22,16,10,K_GROUND,1],['ell',32,18,9,6,K_PLAZA,2],['rect',30,43,34,47,K_PATH,0],['ell',12,34,4,3,K_LIQ,0],['ell',52,34,4,3,K_LIQ,0],['path',[[32,47],[32,24]],2]],
+  plz:[{x:32,y:18,rx:9,ry:6}],stairs:[[31,31,3],[31,23,3]],
+  props:[['heart',28,9],['lamp',24,24],['lamp',40,24],['lamp',28,36],['lamp',36,36],['crys',14,26,0],['crys',50,26,1]],
+  scatter:[['shroom',8],['crys',8]],spots:[[20,38,'kabutengasul'],[44,38,'kristalpula']],way:[40,40],
+  npcs:[{k:'lologugat',name:'Lolo Ugat',x:37,y:18.6,acc:'lantern',o:O_(0,0,8,3,0,1,0,0,0),lines:['I have tended the Balete for longer than I can remember. Its heart beats once every hundred years.','When the miners dug too deep, four Golden Roots were torn away. Without them, the heart is going dim.','Bring them back and press them into the heart. Please.']}],
+  acts:[{x:32,y:16.4,r:26,label:()=>rmQuestDone('cave')?'🌿 The Balete glows':'🌿 Return the roots',fn:()=>rmQuestAct('cave')}],
+  exits:[{side:'s',r:[30,34],to:'cave_embers',at:[36,1.6],d:0}],signs:[[32,7,'PUSO NG BALETE']]});
+
+/* =============================== KAHARIAN NG KATAW (Axolotl): 3 new maps =============================== */
+rmItem('damongdagat','Damong-dagat','🌿',16,'common','deep','Soft seagrass from the coral gardens. Ate Perla in Bayan ng Kataw buys sea goods.');
+rmItem('gintongkabibe','Gintong Kabibe','🐚',65,'uncommon','deep','A golden shell, polished by the tides.');
+rmItem('perlangitim','Itim na Perlas','⚫',160,'rare','deep','A black pearl from the galleon graveyard. Very rare, very beautiful.');
+rmTrophy('kabibengreyna','Kabibe ng Reyna','🪸','The queen’s shell. Hold it to your ear and you hear the whole sea singing.');
+RM_QUEST.sea={e:'🫧',piece:'Tide Pearl',where:'the Palace of the Kataw',rgb:'190,240,255',relics:['tp1','tp2','tp3'],coins:10000,prize:'kabibengreyna',
+  ask:'The three Tide Pearls keep the sea calm. A storm scattered them, and now the currents are restless.',hint:'One is in the Coral Gardens, one at the Galleon Graveyard, and one somewhere around this palace.',
+  win:'You place the three Tide Pearls in the throne’s shell. The currents settle, the coral glows, and the King gives you the Queen’s Shell.',news:'calmed the sea with the Tide Pearls!',doneT:'The sea is calm',doneS:'The Kataw sing your name.'};
+RM_RELICS.push({id:'tp1',q:'sea',sc:'sea_coral',x:36,y:9},{id:'tp2',q:'sea',sc:'sea_galleon',x:66,y:18},{id:'tp3',q:'sea',sc:'sea_palace',x:44,y:44});
+rmDefine({id:'sea_coral',realm:'sea',parent:'deep',wet:1,name:'Hardin ng Korales',sub:'The coral gardens',w:72,h:48,bg:'#04162c',base:[K_VOID,0],
+  hello:'Hardin ng Korales: terraces of living coral, giant clams and swaying seagrass. Your Axolotl swims happily here.',
+  ops:[['ell',36,24,33,21,K_GROUND,1],['hell',36,16,22,9,2],['hell',36,11,12,4,3],['kell',16,30,9,6,K_G2],['kell',54,32,9,5,K_G2],['ell',36,34,5,3,K_LIQ,1],['rect',0,26,4,30,K_PATH,1],['rect',68,22,71,26,K_PATH,1],
+    ['path',[[2,28],[20,28],[36,27],[54,25],[71,24]],2],['path',[[36,27],[36,8]],2]],
+  stairs:[[35,24,2],[35,14,2]],
+  props:[['house',50,27,1],['house',14,22,0],['lamp',33,26],['lamp',39,26],['lamp',33,18],['lamp',39,18],['clam',22,36],['clam',48,38],['clam',30,10]],
+  scatter:[['coral',30],['kelp',10],['clam',3]],
+  spots:[[14,32,'damongdagat'],[56,33,'damongdagat'],[28,18,'gintongkabibe'],[46,14,'gintongkabibe'],[8,26,'korales'],[62,24,'korales']],
+  npcs:[{k:'korales',name:'Ate Korales',x:30,y:29.6,acc:'fin',finC:'#ff8ab8',o:O_(2,4,8,6,6,0,6),lines:['Welcome to my garden! Every coral here was planted by hand. Well, by fin.','Swim up the terraces. At the very top there is a pearl that glows like the moon.','East, the old galleons lie where the storm left them.']}],
+  gates:[{x:6,y:26,to:'deep',label:'🌊 Back to the open sea',back:1}],
+  exits:[{side:'e',r:[22,26],to:'sea_galleon',at:[1.8,24],d:2}],signs:[[36,6.4,'HARDIN NG KORALES']]});
+rmDefine({id:'sea_galleon',realm:'sea',parent:'deep',wet:1,name:'Libingan ng Galyon',sub:'The galleon graveyard',w:76,h:50,bg:'#04122a',base:[K_VOID,0],
+  hello:'Libingan ng Galyon: three Manila galleons rest on the sloping sea floor, their treasure still aboard.',
+  ops:[['ell',38,26,35,22,K_GROUND,0],['hset',0,0,75,33,1],['hset',0,0,75,20,2],['rect',0,22,4,26,K_PATH,1],['rect',36,46,40,49,K_PATH,0],
+    ['path',[[0,24],[20,25],[38,28],[38,49]],2],['path',[[38,28],[38,10]],2]],
+  stairs:[[37,20,2],[37,33,2]],
+  props:[['galleon',10,8],['galleon',50,22],['galleon',14,36],['chest',30,14],['chest',64,30],['chest',30,44],['anchor',46,12],['anchor',60,40],['column',22,26,0],['column',26,24,1],['column',58,14,1],['lamp',36,30],['lamp',40,30],['lamp',36,18],['lamp',40,18]],
+  scatter:[['coral',18],['column',6],['kelp',6]],
+  spots:[[26,16,'barya'],[62,32,'barya'],[44,42,'gintongkabibe'],[20,44,'perlangitim']],
+  npcs:[{k:'barko',name:'Mang Barko',x:30,y:29.6,acc:'fin',finC:'#5aa8f8',o:O_(4,0,0,0,0,1,0,0,0),lines:['I salvage what the sea gives back. Coins, mostly. Sometimes a boot.','The galleons sailed from Manila to Acapulco, full of silk and silver. Three never made it.','Downhill to the south, the trench opens onto the Palace of the Kataw.']}],
+  exits:[{side:'w',r:[22,26],to:'sea_coral',at:[69.6,24],d:1},{side:'s',r:[36,40],to:'sea_palace',at:[32,1.6],d:0}],signs:[[38,6.4,'LIBINGAN NG GALYON']]});
+rmDefine({id:'sea_palace',realm:'sea',parent:'deep',wet:1,name:'Palasyo ng Kataw',sub:'The palace of the sea folk',w:64,h:52,bg:'#030e22',base:[K_VOID,0],
+  hello:'Palasyo ng Kataw: the shell palace of the sea folk, glowing at the bottom of the trench.',
+  ops:[['ell',32,28,28,21,K_GROUND,0],['rect',14,10,50,23,K_PLAZA,1],['rect',30,0,34,10,K_PATH,1],['ell',32,32,10,5,K_G2,0],['ell',14,40,4,3,K_LIQ,0],['ell',50,40,4,3,K_LIQ,0],['path',[[32,23],[32,46]],3],['path',[[35,10],[46,16],[46,22]],2]],
+  plz:[{x:32,y:17,rx:18,ry:7}],stairs:[[30,23,5]],
+  props:[['palace',25,12],['column',16,12,1],['column',48,12,1],['column',16,20,1],['column',48,20,1],['lamp',28,26],['lamp',36,26],['lamp',24,36],['lamp',40,36],['shrine',32,44]],
+  scatter:[['coral',16],['crys',6],['clam',2]],spots:[[20,30,'gintongkabibe'],[44,30,'perlangitim'],[10,36,'damongdagat']],way:[40,40],
+  npcs:[{k:'haringdagat',name:'Haring Dagat',x:35,y:20.6,acc:'crown',o:O_(1,0,8,6,6,1,6,0,0),lines:['I am the King of the Kataw. My queen, Alunsina, keeps our little town above. I keep the deep.','The Tide Pearls calm the currents. Without them, even the turtles get seasick.','Place all three in the shell of my throne and the sea will thank you.']}],
+  acts:[{x:29.5,y:20.4,r:26,label:()=>rmQuestDone('sea')?'🫧 The sea is calm':'🫧 Offer the pearls',fn:()=>rmQuestAct('sea')}],
+  exits:[{side:'n',r:[30,34],to:'sea_galleon',at:[38,48.4],d:3}],signs:[[32,8.6,'PALASYO NG KATAW']]});
+
+/* =============================== ISLA BIRINGAN (Sarimanok): 4 new maps =============================== */
+rmItem('tansong','Gong na Tanso','🔔',75,'uncommon','island','A little brass gong from Tugaya. Aling Dayang in Isla Biringan buys island goods.');
+rmItem('malong','Malong','🧣',60,'uncommon','island','A woven malong in red, yellow and green, the colours of the Maranao.');
+rmItem('isdanglanao','Isdang Lanao','🐟',24,'common','island','A fish from the lake shore of Biringan.');
+rmTrophy('sarimanokginto','Gintong Sarimanok','🐓','A golden Sarimanok figure, given by the Sultan of Biringan. It brings good fortune.');
+RM_QUEST.bir={e:'🪶',piece:'Golden Plume',where:'the Sarimanok’s nest',rgb:'255,220,120',relics:['gp1','gp2','gp3','gp4'],coins:12000,prize:'sarimanokginto',
+  ask:'The Sarimanok lost four golden plumes when it flew through the storm. Its nest is cold without them.',hint:'They fell on Torogan Hill, by Lake Lanao, in the Tugaya bazaar and near this nest.',
+  win:'You weave the four Golden Plumes into the nest. The rainbow falls shine brighter, and the Sultan sends you a golden Sarimanok of your own.',news:'brought the Golden Plumes home to the Sarimanok!',doneT:'The nest is warm',doneS:'The Sarimanok crows for you every morning.'};
+RM_RELICS.push({id:'gp1',q:'bir',sc:'bir_torogan',x:45,y:10},{id:'gp2',q:'bir',sc:'bir_lanao',x:30,y:26},{id:'gp3',q:'bir',sc:'bir_tugaya',x:63,y:14},{id:'gp4',q:'bir',sc:'bir_nest',x:46,y:22});
+rmDefine({id:'bir_torogan',realm:'bir',parent:'bir',name:'Burol ng Torogan',sub:'Torogan Hill and the Sultan’s house',w:72,h:48,bg:'#1e6e96',base:[K_VOID,0],
+  hello:'Burol ng Torogan: royal Maranao houses climb the hill in terraces. At the top lives the Sultan of Biringan.',
+  ops:[['ell',36,26,33,21,K_GROUND,1],['hell',36,20,24,11,2],['hell',36,13,13,5,3],['kell',8,34,7,6,K_G2],['ell',36,38,6,3.4,K_PLAZA,1],['rect',0,30,4,34,K_PATH,1],['rect',68,24,71,28,K_PATH,1],
+    ['path',[[0,32],[20,35],[30,38]],2],['path',[[42,38],[56,32],[71,26]],2],['path',[[36,44],[36,8]],2]],
+  plz:[{x:36,y:38,rx:6,ry:3.4}],stairs:[[35,30,2],[35,17,2]],
+  props:[['torogan',28,9,1],['torogan',16,16,0],['torogan',50,16,0],['house',6,26,0],['house',58,32,1],['house',16,38,2],['pole',30,37],['pole',42,37],['stall',46,41,0],['stall',26,41,1],
+    ['lamp',33,25],['lamp',39,25],['lamp',33,14],['lamp',39,14],['lamp',33,42],['lamp',39,42]],
+  scatter:[['palm',12,[K_G2,K_GROUND]]],spots:[[22,27,'malong'],[52,27,'malong'],[44,10,'tansong'],[10,36,'kabibe']],
+  npcs:[{k:'sultan',name:'Sultan sa Biringan',x:33,y:15.4,acc:'turban',o:O_(1,0,0,6,5,1,5,0,0),lines:['Assalamu alaikum, traveller. Welcome to Biringan, the city that others cannot see.','The Sarimanok is our guardian. Its golden plumes fell during the storm, and the nest at the summit grows cold.','Find all four plumes and bring them to the nest. I will reward you as a friend of my house.']},
+    {k:'baiamina',name:'Bai Amina',x:20,y:22.6,acc:'turban',o:O_(2,4,1,4,2,0,2),lines:['My malong took three months to weave. Every stripe is a story.','Through the west is Lake Lanao. Through the east is the Tugaya bazaar, the best brass in all the islands.']}],
+  gates:[{x:36,y:45,to:'bir',label:'⛵ Back to the port',back:1}],
+  exits:[{side:'w',r:[30,34],to:'bir_lanao',at:[73.6,30],d:1},{side:'e',r:[24,28],to:'bir_tugaya',at:[1.8,24],d:2}],signs:[[36,5.6,'BUROL NG TOROGAN'],[2,28.6,'← Lanao'],[70,22.6,'Tugaya →']]});
+rmDefine({id:'bir_lanao',realm:'bir',parent:'bir',name:'Baybay ng Lanao',sub:'The shore of Lake Lanao',w:76,h:50,bg:'#1e6e96',base:[K_VOID,0],
+  hello:'Baybay ng Lanao: stilt houses stand over the calm lake. A long pier leads to a tiny island in the middle.',
+  ops:[['ell',38,25,35,22,K_GROUND,1],['hset',52,0,75,33,2],['ell',30,26,18,13,K_LIQ,1],['ell',30,26,3.4,2.6,K_G2,1],['bridge',[[30,28],[30,40.5]],2,1],['kell',12,40,9,5,K_G2],['rect',72,28,75,32,K_PATH,2],
+    ['path',[[75,30],[57,30],[57,36],[40,42],[18,42]],2]],
+  stairs:[[56,33,2]],
+  props:[['stilt',10,20],['stilt',14,31],['stilt',24,9],['stilt',40,10],['stilt',44,30],['torogan',58,16,0],['house',64,24,1],['lamp',28,42],['lamp',33,42],['lamp',54,36],['lamp',60,30],['pole',56,26]],
+  scatter:[['palm',14]],spots:[[16,42,'isdanglanao'],[42,40,'isdanglanao'],[50,24,'isdanglanao'],[8,38,'kabibe']],
+  npcs:[{k:'manglanao',name:'Mang Lanao',x:24,y:43.4,acc:'turban',o:O_(3,0,0,2,0,1,0,0,0),lines:['Lake Lanao is old, older than the islands. They say a giant once lifted the land and the lake filled the hole.','Walk the pier to the little island. Something golden has been sitting there since the storm.']},
+    {k:'baisittie',name:'Bai Sittie',x:48,y:43.4,acc:'turban',o:O_(1,6,1,5,2,0,2),sell:{cats:['island'],e:'🐟',bg:'#1e7a8a',sub:'Island goods · buys fish, shells, brass, malong and more'},lines:['Fresh from the lake? I buy fish, shells, brass and cloth.','Sell to me or to Aling Dayang at the port. Same good prices!']}],
+  exits:[{side:'e',r:[28,32],to:'bir_torogan',at:[1.8,32],d:2}],signs:[[30,10.6,'LAWA NG LANAO']]});
+rmDefine({id:'bir_tugaya',realm:'bir',parent:'bir',name:'Pamilihan ng Tugaya',sub:'The brass and malong bazaar',w:72,h:48,bg:'#1e6e96',base:[K_VOID,0],
+  hello:'Pamilihan ng Tugaya: three streets of brassmakers and weavers stepping down the hill. Listen: you can hear the gongs!',
+  ops:[['ell',36,24,33,21,K_GROUND,1],['hset',0,0,71,30,2],['hset',0,0,71,17,3],['ell',36,40,7,3.6,K_PLAZA,1],['rect',0,22,4,26,K_PATH,2],['rect',34,0,38,5,K_PATH,3],
+    ['path',[[0,24],[71,24]],3],['path',[[4,36],[68,36]],3],['path',[[10,11],[62,11]],3],['path',[[36,47],[36,4]],2]],
+  plz:[{x:36,y:40,rx:7,ry:3.6}],stairs:[[35,30,2],[35,17,2],[55,30,2],[55,17,2],[16,30,2]],
+  props:[['stall',20,21,0],['stall',28,21,1],['stall',44,21,0],['stall',52,21,1],['stall',24,28,1],['stall',48,28,0],['stall',28,33,0],['stall',44,33,1],['house',16,6,0],['house',22,6,1],['house',46,6,2],['house',52,6,0],
+    ['pole',32,40],['pole',40,40],['lamp',33,27],['lamp',39,27],['lamp',33,14],['lamp',39,14],['lamp',20,36],['lamp',52,36]],
+  scatter:[['palm',10]],spots:[[18,25,'tansong'],[50,25,'tansong'],[26,12,'malong'],[46,37,'malong']],
+  npcs:[{k:'pandaytanso',name:'Panday Tanso',x:24,y:23.6,acc:'turban',o:O_(4,0,0,0,0,2,0,0,0),lines:['Bong! Bong! That is the sound of a good gong. Tugaya brass is the finest in the world.','Every piece is cast by hand, with patterns of okir. My grandfather made the Sultan’s kulintang.']},
+    {k:'baitugaya',name:'Bai Tugaya',x:33,y:41.4,acc:'turban',o:O_(2,2,8,4,1,0,1),sell:{cats:['island'],e:'🔔',bg:'#8a3030',sub:'Island goods · buys brass, malong, fish and shells'},lines:['Welcome to the bazaar! I buy brass, malong and anything else from the islands.','The summit path is north, up all the stairs. The rainbow falls are worth the climb.']}],
+  exits:[{side:'w',r:[22,26],to:'bir_torogan',at:[69.6,26],d:1},{side:'n',r:[34,38],to:'bir_nest',at:[32,45.4],d:3}],signs:[[36,44.4,'PAMILIHAN NG TUGAYA'],[36,1.6,'↑ Sarimanok’s Nest']]});
+rmDefine({id:'bir_nest',realm:'bir',parent:'bir',name:'Pugad ng Sarimanok',sub:'The summit nest and the rainbow falls',w:64,h:48,bg:'#1e6e96',base:[K_VOID,0],
+  hello:'Pugad ng Sarimanok: the golden nest on the summit, where rainbow waterfalls tumble down every terrace into the sea.',
+  ops:[['ell',32,27,28,19,K_GROUND,1],['hell',32,21,19,10,2],['hell',32,15,11,5,3],['rect',13,18,14,24,K_LIQ,2],['rect',13,26,14,40,K_LIQ,1],['rect',49,18,50,24,K_LIQ,2],['rect',49,26,50,40,K_LIQ,1],['rect',30,44,34,47,K_PATH,1],['path',[[32,47],[32,15]],2]],
+  stairs:[[31,31,3],[31,20,3]],
+  props:[['nest',25,9],['pole',24,17],['pole',40,17],['lamp',28,24],['lamp',36,24],['lamp',28,36],['lamp',36,36]],
+  scatter:[['palm',12]],spots:[[20,30,'malong'],[44,34,'tansong']],way:[40,38],
+  npcs:[{k:'bairinda',name:'Bai Rinda',x:36,y:16.6,acc:'turban',o:O_(1,2,1,6,6,0,6),lines:['I keep the nest warm while the Sarimanok flies. It has been cold since the storm.','Weave the four Golden Plumes back into the nest, and the Sarimanok will crow again.']}],
+  acts:[{x:28.5,y:15,r:26,label:()=>rmQuestDone('bir')?'🪶 The nest is warm':'🪶 Weave the plumes',fn:()=>rmQuestAct('bir')}],
+  exits:[{side:'s',r:[30,34],to:'bir_tugaya',at:[36,1.6],d:0}],signs:[[32,6.6,'PUGAD NG SARIMANOK']],
+  decor(g,fr){const C=['rgba(255,80,80,.18)','rgba(255,180,60,.18)','rgba(255,240,80,.18)','rgba(80,220,120,.18)','rgba(80,160,255,.18)','rgba(170,110,255,.18)'];
+    for(const cx of[13.5,49.5])for(let k=0;k<6;k++){const r=(150-k*7);for(let a=Math.PI*1.08;a<Math.PI*1.92;a+=.004){const x=cx*32+Math.cos(a)*r,y=34*32+Math.sin(a)*r*.7;fr(x,y,4,4,C[k])}}}});
+
+/* =============================== gates from the older realm maps =============================== */
+for(const[sc,x,y,to,at,label,c]of[['sky',22,32,'sky_terraces',[38,45],'☁ Cloud Terraces','255,250,200'],['ilalim',14,24,'cave_mines',[8,27],'⛏ Crystal Mines','140,230,255'],['deep',20,10,'sea_coral',[6,28],'🪸 Coral Gardens','160,240,255'],['bir',34,14,'bir_torogan',[36,42],'🏯 Torogan Hill','255,220,140']])rmGate({sc,x,y,to,at,label,c});
+for(const id of RM_IDS){const R=RM[id];for(const G of R.gates||[]){const back=RM_GATES.find(q=>q.to===id&&q.sc===G.to);rmGate({sc:id,x:G.x,y:G.y,to:G.to,at:back?[back.x,back.y+1.2]:G.at,label:G.label,c:RM_THEME[R.realm].spotC})}}
+/* polish of the older Biringan port: the upper town now sits on a raised terrace */
+rmTerrace('bir',{rects:[[0,0,39,7,1]],stairs:[[19,7,2]],face:[[150,104,70],[132,90,60],[166,120,84]],lip:[150,210,110],moss:[70,140,60]});
+rmTerrace('sky',{rects:[[14,0,45,14,1]],stairs:[[20,14,2],[39,14,2]],face:[[150,122,172],[132,106,156],[166,140,188]],lip:[200,240,160],moss:[110,190,90]});
+rmTerrace('ilalim',{rects:[[24,6,41,21,1]],stairs:[[26,21,2],[35,21,2]],face:[[88,76,108],[78,66,98],[98,86,118]],lip:[140,130,162]});
+rmTerrace('kataw',{rects:[[4,0,46,14,1]],stairs:[[12,14,2],[23,14,2],[36,14,2]],face:[[128,100,116],[112,88,104],[142,112,128]],lip:[230,216,190]});
+rmTerrace('deep',{rects:[[2,0,61,18,1]],stairs:[[10,18,2],[30,18,2],[58,18,2]],face:[[128,100,116],[112,88,104],[142,112,128]],lip:[230,216,190]});
+
 /* ---------- registry, lands and crops (shared data) ---------- */
 let regDocs=new Map(),landDocs=new Map();
 const landOwner=()=>ownerOf(me.scene);
@@ -8016,7 +8921,7 @@ function interact(){if(!target)return;const k=target.kind;
   else if(k==='stand'){if(!standUp())toast('No room','Someone is blocking the way. Try again in a moment.')}
   else if(k==='dismount')dismount();
   else if(k==='shop')goScene('b',...HALL_IN,3);
-  else if(k==='reg')goScene('r',...HALL_IN,3);else if(k==='tele')teleportView();else if(k==='npc')npcView(target.npc);else if(k==='isle')isleAct(target);else if(k==='ilmup')ilmUp();else if(k==='lookout')seaLookView();else if(k==='climb'||k==='zip')canopyAct(target);else if(k==='play')playAct(target);else if(k==='bug')bugAct(target);else if(k==='forage'||k==='ftree')forageAct(target);else if(k==='trike')trikeView();else if(k==='mclimb')climbAct();else if(k==='climb2'){if(target.up){if(!invCount('kawit')){toast('🧗 Too steep!','You need a Climbing hook (Kawit) from Panday Berto.');}else climbTo(['b3',B3_CLIMBDN.x,B3_CLIMBDN.y-4,3],-1)}else climbTo(['b1',B1_CLIMB.x,B1_CLIMB.y+12,0],1)}else if(k==='climb3')climbTo(['b2',B2_CLIMBUP.x,B2_CLIMBUP.y+12,0],1);else if(k==='ladder')ladderAct(target.dir);else if(k==='mine')mineAct(target.n);else if(k==='mcart')cartView();else if(k==='mtforage')mtForageAct(target.n);else if(k==='spring')springAct();else if(k==='shrine')shrineView();else if(k==='attack')attackAct();else if(k==='cave')goScene('b4c',...B4C_IN,3);else if(k==='chest')chestAct();else if(k==='dplace')decoPlace();else if(k==='dpick')decoPick(target.i);else if(k==='dchoose')decoChoose();else if(k==='tlook'){const it=target.o.t&&ITEMS[target.o.t],ow=ownerOf(me.scene);toast(it?`🏆 ${it.e} ${it.n}`:'🏆 Empty trophy stand',it?`${TIERS[it.tier].n}! On display at ${ow===myId?'your':landTitle(ow).replace("'s Land","'s")} home.`:'Nothing on display yet.')}else if(k==='prices')priceBoardView();else if(k==='pabili')pabiliView();else if(k==='legend'){LG_I=LEGENDS.findIndex(q=>q.id===target.id);LG_ST='idle';legendGallery()}else if(k==='mlook'){toast(target.title,target.msg);if(target.snd)animalSfx(target.snd,me.x,me.y,1)}else if(k==='ani')aniAct(target);else if(k==='fish')fishAct();else if(k==='clerk')clerkView();else if(k==='plot')plotView(target.i);
+  else if(k==='reg')goScene('r',...HALL_IN,3);else if(k==='tele')teleportView();else if(k==='npc')npcView(target.npc);else if(k==='isle')isleAct(target);else if(k==='rm'){if(target.fn)target.fn()}else if(k==='ilmup')ilmUp();else if(k==='lookout')seaLookView();else if(k==='climb'||k==='zip')canopyAct(target);else if(k==='play')playAct(target);else if(k==='bug')bugAct(target);else if(k==='forage'||k==='ftree')forageAct(target);else if(k==='trike')trikeView();else if(k==='mclimb')climbAct();else if(k==='climb2'){if(target.up){if(!invCount('kawit')){toast('🧗 Too steep!','You need a Climbing hook (Kawit) from Panday Berto.');}else climbTo(['b3',B3_CLIMBDN.x,B3_CLIMBDN.y-4,3],-1)}else climbTo(['b1',B1_CLIMB.x,B1_CLIMB.y+12,0],1)}else if(k==='climb3')climbTo(['b2',B2_CLIMBUP.x,B2_CLIMBUP.y+12,0],1);else if(k==='ladder')ladderAct(target.dir);else if(k==='mine')mineAct(target.n);else if(k==='mcart')cartView();else if(k==='mtforage')mtForageAct(target.n);else if(k==='spring')springAct();else if(k==='shrine')shrineView();else if(k==='attack')attackAct();else if(k==='cave')goScene('b4c',...B4C_IN,3);else if(k==='chest')chestAct();else if(k==='dplace')decoPlace();else if(k==='dpick')decoPick(target.i);else if(k==='dchoose')decoChoose();else if(k==='tlook'){const it=target.o.t&&ITEMS[target.o.t],ow=ownerOf(me.scene);toast(it?`🏆 ${it.e} ${it.n}`:'🏆 Empty trophy stand',it?`${TIERS[it.tier].n}! On display at ${ow===myId?'your':landTitle(ow).replace("'s Land","'s")} home.`:'Nothing on display yet.')}else if(k==='prices')priceBoardView();else if(k==='pabili')pabiliView();else if(k==='legend'){LG_I=LEGENDS.findIndex(q=>q.id===target.id);LG_ST='idle';legendGallery()}else if(k==='mlook'){toast(target.title,target.msg);if(target.snd)animalSfx(target.snd,me.x,me.y,1)}else if(k==='ani')aniAct(target);else if(k==='fish')fishAct();else if(k==='clerk')clerkView();else if(k==='plot')plotView(target.i);
   else if(k==='wardrobe')openDressing();
   else if(k==='door'){if(me.scene==='o')goScene('h',...HALL_IN,3);else exitScene()}else if(k==='ldoor')goScene(target.d.k+':'+landOwner(),...sceneOf(target.d.k).inAt,3)}
 /* multi-touch: the A button reacts on pointerdown (works while the other thumb holds the joystick); hold it in fights to keep attacking */
@@ -8204,7 +9109,7 @@ function clockStr(t){const m=Math.floor(((t*24+6)%24)*6)*10,hh=Math.floor(m/60),
 function hudUpdate(){const b=$('#hudBtn');b.setAttribute('aria-expanded',String(!!SET.hud));$('#hudTxt').hidden=!SET.hud;
   const n=AMB.night;b.style.setProperty('--hudc',n>.5?'#9fb4ff':n>.2?'#ffb27a':'#ffd15c');
   if(!SET.hud)return;const w=wxName();
-  const pg=window.PLAZA_PING;$('#hudTxt').replaceChildren(h('span',{className:'hf',text:(fpsNow||'–')+' fps'}),...(pg>0&&room&&connected?[h('span',{className:'hs',text:'·'}),h('span',{className:'hms',style:'color:'+(pg<120?'#4ade80':pg<250?'#facc15':'#f87171'),text:pg+' ms'})]:[]),h('span',{className:'hs',text:'·'}),h('span',{className:'hc',text:clockStr(targetT())}),h('span',{className:'hs',text:'·'}),h('span',{text:phaseName(targetT())}),h('span',{className:'hs',text:'·'}),h('span',{text:WXI[w]+' '+WXL[w]}),h('span',{className:'hs',text:'·'}),h('span',{className:'hp',text:String(me.scene).startsWith('l:')?landTitle(ownerOf(me.scene)):INT_NAME[sceneKey(me.scene)]?firstName(regName(ownerOf(me.scene))||'')+(regName(ownerOf(me.scene))?"'s ":'')+INT_NAME[sceneKey(me.scene)]:PLACE[me.scene]||''}),h('span',{className:'hs',text:'·'}),h('span',{className:'hn'+(room&&connected?'':' off'),text:!room?'⚠ Solo ('+(roomWhy||'not connected')+')':connected?'👥 '+(others.size+1)+' online':'Reconnecting…'}))}
+  const pg=window.PLAZA_PING;$('#hudTxt').replaceChildren(h('span',{className:'hf',text:(fpsNow||'–')+' fps'}),...(pg>0&&room&&connected?[h('span',{className:'hs',text:'·'}),h('span',{className:'hms',style:'color:'+(pg<120?'#4ade80':pg<250?'#facc15':'#f87171'),text:pg+' ms'})]:[]),h('span',{className:'hs',text:'·'}),h('span',{className:'hc',text:clockStr(targetT())}),h('span',{className:'hs',text:'·'}),h('span',{text:phaseName(targetT())}),h('span',{className:'hs',text:'·'}),h('span',{text:WXI[w]+' '+WXL[w]}),h('span',{className:'hs',text:'·'}),h('span',{className:'hp',text:String(me.scene).startsWith('l:')?landTitle(ownerOf(me.scene)):INT_NAME[sceneKey(me.scene)]?firstName(regName(ownerOf(me.scene))||'')+(regName(ownerOf(me.scene))?"'s ":'')+INT_NAME[sceneKey(me.scene)]:PLACE[me.scene]||RM_NAME[me.scene]||''}),h('span',{className:'hs',text:'·'}),h('span',{className:'hn'+(room&&connected?'':' off'),text:!room?'⚠ Solo ('+(roomWhy||'not connected')+')':connected?'👥 '+(others.size+1)+' online':'Reconnecting…'}))}
 $('#hudBtn').onclick=()=>{SET.hud=!SET.hud;saveSet();hudUpdate()};setInterval(hudUpdate,500);hudUpdate();
 
 /* ---------- dressing room ---------- */

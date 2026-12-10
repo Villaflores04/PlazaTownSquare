@@ -41,3 +41,17 @@ After that, every push to the connected branch redeploys automatically.
 - While walking, a player sends about 7 updates per second. Standing still sends none. The free plan covers about 2 million player updates a day.
 
 The live site deploys from the `cloudflare` branch.
+
+## Legend realms
+
+Each legendary unlocks a realm of five maps with raised ground (cliffs, stairs and one-way ledges):
+
+| Realm | Legendary | Maps |
+|---|---|---|
+| Isla Biringan | Sarimanok | Port, Torogan Hill, Lake Lanao, Tugaya Bazaar, Sarimanok's Nest |
+| Kalangitan | Minokawa | Sky city, Cloud Terraces, Sky Harbor, Storm Spire, Minokawa's Eyrie |
+| Kaharian ng Kataw | Abyssal Axolotl | Open sea, Kataw town, Coral Gardens, Galleon Graveyard, Palace of the Kataw |
+| Kailaliman | Sigbin | Ilalim, Crystal Mines, Mushroom Forest, Lake of Embers, Heart of the Balete |
+| Kabuwanan | Lunar Kirin | Moon Gate, Mayari's City, Crater Gardens, Sea of Tranquility, Temple of the Seven Moons |
+
+The realm maps are built from short descriptions in `src/realms_maps.js`. The engine (`src/realms.js`) and the art (`src/realms_art.js`) turn those descriptions into maps. `build.sh` adds all three files to the game.
