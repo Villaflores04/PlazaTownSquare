@@ -39,3 +39,5 @@ After that, every push to the connected branch redeploys automatically.
 ### Notes
 - Each device gets its own secret player key, stored in the browser. Clearing browser data means starting as a new player.
 - While walking, a player sends about 7 updates per second. Standing still sends none. The free plan covers about 2 million player updates a day.
+
+The live site deploys from the `cloudflare` branch.
