@@ -8326,11 +8326,17 @@ let stepPrev=-1;function stepSfx(){if(!me.m){stepPrev=-1;return}const k=Math.flo
    Audio goes straight between players' browsers. Only the small setup messages ("signals") travel
    through a server. The signal transport is a tiny adapter, so moving to GitHub/Netlify only means
    swapping it: see VOICE_NET below (Claude artifact room today; Supabase Realtime later).            */
-const VOICE={on:false,stream:null,peers:new Map(),myPeer:null,an:null,anBuf:null,spk:false,lastSpk:0,net:null,err:''};
+const VOICE={on:false,stream:null,peers:new Map(),myPeer:null,an:null,anBuf:null,spk:false,lastSpk:0,net:null,err:'',ice:null,iceAt:0,relay:false,q:new Map()};
 const VOICE_R=9*T,VOICE_DROP=11*T,VOICE_MAX=8;
 /* ICE servers: STUN finds a direct route. Many mobile networks also need a TURN relay;
    add one here when you host it yourself (e.g. a free Metered/ExpressTURN account). */
 const ICE_SERVERS=[{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302']}];
+/* when the game runs on its own server (Cloudflare), /turn hands out relay (TURN) addresses so
+   players on mobile data can still hear each other */
+async function voiceIce(){if(VOICE.ice&&Date.now()-VOICE.iceAt<6*3600e3)return VOICE.ice;
+  if(window.PLAZA_NET){try{const r=await fetch('/turn',{cache:'no-store'});const d=await r.json();
+    if(d&&Array.isArray(d.iceServers)&&d.iceServers.length){VOICE.ice=d.iceServers;VOICE.iceAt=Date.now();VOICE.relay=!!d.relay;return VOICE.ice}}catch(e){}}
+  return ICE_SERVERS}
 /* Signal transport. Interface: send(toPeer, data) → Promise; listen(fn(fromPeer, data)); self() → my peer id.
    For Supabase later:
      const ch=supabase.channel('plaza-voice');ch.on('broadcast',{event:'rtc'},({payload:p})=>{if(p.to===myVoiceId)fn(p.from,p)}).subscribe();
@@ -8345,11 +8351,11 @@ async function voiceToggle(){
   if(VOICE.on){voiceStop();return}
   auInit();
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||!window.RTCPeerConnection){toast('Voice not supported','This browser cannot use the microphone here.');return}
-  if(!VOICE.net){VOICE.net=VOICE_NET();if(VOICE.net)VOICE.net.listen(onSignal)}
+  if(!VOICE.net){VOICE.net=VOICE_NET();if(VOICE.net)VOICE.net.listen(onSignalQ)}
   if(!VOICE.net){toast('Voice needs the live town','Voice works when you are connected with other players.');return}
   try{VOICE.stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}})}
   catch(e){VOICE.err=e&&e.name||'';toast('Microphone blocked',e&&e.name==='NotAllowedError'?'Allow the microphone for this site in your browser settings. Inside the Claude preview the mic may be blocked; it works once you host the game yourself.':'Could not open the microphone.');return}
-  VOICE.on=true;const tr=VOICE.stream.getAudioTracks()[0];
+  VOICE.on=true;voiceIce();const tr=VOICE.stream.getAudioTracks()[0];
   for(const p of VOICE.peers.values())if(p.sender)p.sender.replaceTrack(tr).catch(()=>{});
   if(AU.ctx){const src=AU.ctx.createMediaStreamSource(VOICE.stream);VOICE.an=AU.ctx.createAnalyser();VOICE.an.fftSize=512;VOICE.anBuf=new Uint8Array(VOICE.an.fftSize);src.connect(VOICE.an)}
   voicePresence();voiceUI();sfx('open');toast('Mic on','Players near you can hear you. Tap the mic again to mute.')}
@@ -8358,36 +8364,53 @@ function voiceStop(){VOICE.on=false;if(VOICE.stream){for(const t of VOICE.stream
 function voicePresence(){if(room)room.presence({v:VOICE.on?1:0,vs:VOICE.spk?1:0}).catch(()=>{})}
 function voiceUI(){const b=$('#micBtn');if(!b)return;b.setAttribute('aria-pressed',String(VOICE.on));b.classList.toggle('live',VOICE.on);b.querySelector('span').textContent=VOICE.on?'Mic on':'Mic'}
 
-function newPC(peer){const pc=new RTCPeerConnection({iceServers:ICE_SERVERS});
-  const tx=pc.addTransceiver('audio',{direction:'sendrecv'});const P={pc,sender:tx.sender,audio:null,gain:null,peer,made:Date.now()};
-  if(VOICE.stream)tx.sender.replaceTrack(VOICE.stream.getAudioTracks()[0]).catch(()=>{});
+function newPC(peer,answering){const pc=new RTCPeerConnection({iceServers:VOICE.ice||ICE_SERVERS});
+  /* the caller opens the audio channel; the one answering reuses the caller's channel (see onSignal),
+     otherwise the answer gets a second, receive-only channel and their voice never goes back */
+  const tx=answering?null:pc.addTransceiver('audio',{direction:'sendrecv'});const P={pc,sender:tx?tx.sender:null,audio:null,gain:null,peer,made:Date.now(),cands:[],ok:false,badAt:0};
+  if(VOICE.stream&&P.sender)P.sender.replaceTrack(VOICE.stream.getAudioTracks()[0]).catch(()=>{});
   pc.onicecandidate=e=>{if(e.candidate)VOICE.net.send(peer,{t:'ice',c:e.candidate.toJSON()}).catch(()=>{})};
   pc.ontrack=e=>{const st=e.streams[0]||new MediaStream([e.track]);
-    /* Chrome only plays remote WebRTC audio through Web Audio if an <audio> element also holds it */
-    const a=new Audio();a.srcObject=st;a.muted=!!AU.ctx;a.play().catch(()=>{});P.audio=a;
-    if(AU.ctx){const src=AU.ctx.createMediaStreamSource(st),g=AU.ctx.createGain();g.gain.value=0;src.connect(g);g.connect(AU.ctx.destination);P.gain=g}};
-  pc.onconnectionstatechange=()=>{if(['failed','closed'].includes(pc.connectionState))voiceDrop(peer)};
+    /* play through a normal <audio> element: the phone's echo cancelling and loudness work properly this way,
+       and it adds less delay than routing through the game's sound mixer */
+    let a=P.audio;if(!a){a=document.createElement('audio');a.autoplay=true;a.playsInline=true;a.setAttribute('playsinline','');a.style.display='none';document.body.appendChild(a);P.audio=a}
+    a.srcObject=st;a.volume=0;a.play().catch(()=>{VOICE.needTap=true})};
+  pc.onconnectionstatechange=()=>{const cs=pc.connectionState;if(cs==='connected'){P.ok=true;P.badAt=0}
+    else if(cs==='disconnected'){P.badAt=P.badAt||Date.now()}else if(cs==='failed'||cs==='closed')voiceDrop(peer)};
   VOICE.peers.set(peer,P);return P}
-function voiceDrop(peer){const P=VOICE.peers.get(peer);if(!P)return;VOICE.peers.delete(peer);try{P.pc.close()}catch{}if(P.audio){P.audio.srcObject=null}if(P.gain)try{P.gain.disconnect()}catch{}}
+function voiceDrop(peer){const P=VOICE.peers.get(peer);if(!P)return;VOICE.peers.delete(peer);VOICE.q.delete(peer);try{P.pc.close()}catch{}
+  if(P.audio){try{P.audio.pause()}catch{}P.audio.srcObject=null;P.audio.remove()}if(P.gain)try{P.gain.disconnect()}catch{}}
+/* candidates can arrive before the offer/answer is applied: keep them until it is */
+async function flushCands(P){if(!P.pc.remoteDescription)return;const c=P.cands;P.cands=[];for(const x of c)await P.pc.addIceCandidate(x).catch(()=>{})}
+/* handle each player's signals strictly in order */
+function onSignalQ(from,d){const prev=VOICE.q.get(from)||Promise.resolve();const next=prev.then(()=>onSignal(from,d)).catch(()=>{});VOICE.q.set(from,next)}
+/* a tap anywhere resumes voice audio the browser refused to autoplay */
+addEventListener('pointerdown',()=>{if(!VOICE.needTap)return;VOICE.needTap=false;for(const P of VOICE.peers.values())if(P.audio&&P.audio.paused)P.audio.play().catch(()=>{VOICE.needTap=true})},true);
 async function onSignal(from,d){try{
-  if(d.t==='offer'){let P=VOICE.peers.get(from);if(P&&P.pc.signalingState!=='stable'&&VOICE.myPeer<from)return; /* glare: lower id wins */
-    if(P&&P.pc.signalingState!=='stable')voiceDrop(from);P=VOICE.peers.get(from)||newPC(from);
-    await P.pc.setRemoteDescription({type:'offer',sdp:d.sdp});const ans=await P.pc.createAnswer();await P.pc.setLocalDescription(ans);
+  if(d.t==='offer'){await voiceIce();let P=VOICE.peers.get(from);if(P&&P.pc.signalingState!=='stable'&&VOICE.myPeer<from)return; /* glare: lower id wins */
+    if(P&&P.pc.signalingState!=='stable')voiceDrop(from);P=VOICE.peers.get(from)||newPC(from,true);
+    await P.pc.setRemoteDescription({type:'offer',sdp:d.sdp});
+    {const t=P.pc.getTransceivers().find(x=>x.receiver.track&&x.receiver.track.kind==='audio');if(t){t.direction='sendrecv';P.sender=t.sender;if(VOICE.stream)await t.sender.replaceTrack(VOICE.stream.getAudioTracks()[0]).catch(()=>{})}}
+    await flushCands(P);const ans=await P.pc.createAnswer();await P.pc.setLocalDescription(ans);
     await VOICE.net.send(from,{t:'answer',sdp:P.pc.localDescription.sdp})}
-  else if(d.t==='answer'){const P=VOICE.peers.get(from);if(P&&P.pc.signalingState==='have-local-offer')await P.pc.setRemoteDescription({type:'answer',sdp:d.sdp})}
-  else if(d.t==='ice'){const P=VOICE.peers.get(from);if(P&&d.c)await P.pc.addIceCandidate(d.c).catch(()=>{})}
+  else if(d.t==='answer'){const P=VOICE.peers.get(from);if(P&&P.pc.signalingState==='have-local-offer'){await P.pc.setRemoteDescription({type:'answer',sdp:d.sdp});await flushCands(P)}}
+  else if(d.t==='ice'){const P=VOICE.peers.get(from);if(P&&d.c){if(P.pc.remoteDescription)await P.pc.addIceCandidate(d.c).catch(()=>{});else P.cands.push(d.c)}}
   else if(d.t==='bye')voiceDrop(from)}catch(e){}}
-async function voiceCall(peer){const P=newPC(peer);try{const o=await P.pc.createOffer();await P.pc.setLocalDescription(o);await VOICE.net.send(peer,{t:'offer',sdp:P.pc.localDescription.sdp})}catch(e){voiceDrop(peer)}}
+async function voiceCall(peer){const P=newPC(peer);P.calling=true;try{await voiceIce();if(VOICE.peers.get(peer)!==P)return;const o=await P.pc.createOffer();await P.pc.setLocalDescription(o);await VOICE.net.send(peer,{t:'offer',sdp:P.pc.localDescription.sdp})}catch(e){voiceDrop(peer)}}
 /* who should be connected: same place, close enough, and at least one of us has the mic on */
-function voiceTick(){if(!VOICE.net&&room){VOICE.net=VOICE_NET();if(VOICE.net)VOICE.net.listen(onSignal)}if(!VOICE.net)return;const me2=VOICE.myPeer;if(!me2)return;
+function voiceTick(){if(!VOICE.net&&room){VOICE.net=VOICE_NET();if(VOICE.net)VOICE.net.listen(onSignalQ)}if(!VOICE.net)return;const me2=VOICE.myPeer;if(!me2)return;
   const want=new Map();
   for(const[k,r]of others){if(r.sc!==me.scene)continue;const d=Math.hypot(r.x-me.x,r.y-me.y),stage=onStage(r.sc,r.x,r.y);
     if((VOICE.on||r.v)&&(d<VOICE_R||stage||(VOICE.peers.has(k)&&d<VOICE_DROP)))want.set(k,{d,stage,r})}
   for(const k of [...VOICE.peers.keys()])if(!want.has(k)){VOICE.net.send(k,{t:'bye'}).catch(()=>{});voiceDrop(k)}
   const order=[...want.entries()].sort((a,b)=>a[1].d-b[1].d).slice(0,VOICE_MAX);
   for(const[k]of order)if(!VOICE.peers.has(k)&&me2<k)voiceCall(k);
+  /* retry links that never connect (12 s) or stay broken (6 s) */
+  {const now=Date.now();for(const[k,P]of[...VOICE.peers])if((!P.ok&&now-P.made>12000)||(P.badAt&&now-P.badAt>6000)){VOICE.net.send(k,{t:'bye'}).catch(()=>{});voiceDrop(k)}}
   /* volume by distance; anyone on the Town Hall stage is heard by the whole hall */
-  for(const[k,P]of VOICE.peers){const w=want.get(k);if(!P.gain||!AU.ctx)continue;const v=w?(w.stage?1:Math.pow(Math.max(0,1-w.d/VOICE_R),1.3)):0;P.gain.gain.setTargetAtTime(v*1.4,AU.ctx.currentTime,.12)}
+  /* full volume up close (within 3.5 tiles), then fading to a quieter level at the edge of hearing */
+  for(const[k,P]of VOICE.peers){const w=want.get(k);if(!P.audio)continue;const near=3.5*T,v=!w?0:w.stage||w.d<=near?1:Math.max(.2,1-.8*(w.d-near)/(VOICE_R-near));
+    const vol=Math.max(0,Math.min(1,v));if(Math.abs(P.audio.volume-vol)>.02)P.audio.volume=vol}
   if(VOICE.on&&VOICE.an){VOICE.an.getByteTimeDomainData(VOICE.anBuf);let s=0;for(let i=0;i<VOICE.anBuf.length;i++){const x=(VOICE.anBuf[i]-128)/128;s+=x*x}
     const rms=Math.sqrt(s/VOICE.anBuf.length),now=performance.now(),sp=rms>.045?true:(now-VOICE.lastSpk<350);if(rms>.045)VOICE.lastSpk=now;if(sp!==VOICE.spk){VOICE.spk=sp;voicePresence()}}}
 setInterval(voiceTick,150);

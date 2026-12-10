@@ -39,9 +39,37 @@ export default {
       return stub.fetch(request);
     }
     if (url.pathname === '/health') return new Response('ok');
+    if (url.pathname === '/turn') return turn(env);
     return env.ASSETS.fetch(request);
   },
 };
+
+/* Voice relay (TURN). Phones on mobile data often cannot reach each other directly;
+   a TURN relay passes the audio through Cloudflare instead. Needs two secrets:
+   TURN_KEY_ID and TURN_KEY_API_TOKEN (Realtime > TURN Server in the dashboard).
+   Without them, only free STUN is used and some players may not hear each other. */
+const STUN_ONLY = [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }];
+let turnCache = null;
+async function turn(env) {
+  const json = (o) => new Response(JSON.stringify(o), { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+  if (!env.TURN_KEY_ID || !env.TURN_KEY_API_TOKEN) return json({ iceServers: STUN_ONLY, relay: false });
+  if (turnCache && turnCache.until > Date.now()) return json(turnCache.body);
+  try {
+    const r = await fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${env.TURN_KEY_ID}/credentials/generate-ice-servers`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${env.TURN_KEY_API_TOKEN}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ttl: 86400 }),
+    });
+    if (!r.ok) throw new Error('turn ' + r.status);
+    const d = await r.json();
+    // Browsers block port 53, so drop those addresses.
+    const iceServers = (d.iceServers ? [].concat(d.iceServers) : []).map(s => ({ ...s, urls: [].concat(s.urls).filter(u => !/:53(\?|$)/.test(u)) })).filter(s => s.urls.length);
+    turnCache = { until: Date.now() + 6 * 3600e3, body: { iceServers: [...STUN_ONLY, ...iceServers], relay: true } };
+    return json(turnCache.body);
+  } catch (e) {
+    return json({ iceServers: STUN_ONLY, relay: false });
+  }
+}
 
 async function sha16(s) {
   const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('plaza:' + s));

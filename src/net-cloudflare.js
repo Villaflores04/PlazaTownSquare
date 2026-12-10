@@ -75,7 +75,7 @@
       if (myPeer) list.push({ peer: myPeer, sameTab: true, presence: myPr });
       for (const [peer, presence] of peers) list.push({ peer, sameTab: false, presence });
       peersL.forEach(f => { try { f({ peers: list }); } catch (e) { console.error(e); } });
-    }, 40);
+    }, 16);
   }
 
   /* ---------- room ---------- */
@@ -147,6 +147,7 @@
     me: () => Promise.resolve(null),
   });
 
+  window.PLAZA_NET = true;
   connect();
   const api = { room, db, user };
   window.claude = Object.freeze({ use: name => Promise.resolve(api[name] || null) });
