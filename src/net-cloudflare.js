@@ -22,7 +22,7 @@
     .then(b => [...new Uint8Array(b)].slice(0, 8).map(x => x.toString(16).padStart(2, '0')).join(''));
 
   /* ---------- connection ---------- */
-  let ws = null, open = false, myPeer = null, admin = false, tries = 0, pingT = 0;
+  let ws = null, open = false, myPeer = null, admin = false, tries = 0, pingT = 0, pingAt = 0, rtt = 0;
   let meWait = []; const pend = new Map(); let qn = 0;
   const connL = [], peersL = [], topicL = new Map();
   const peers = new Map();           // peer -> presence
@@ -36,14 +36,18 @@
     try { ws = new WebSocket(url); } catch (e) { retry(); return; }
     ws.onopen = () => {
       open = true; tries = 0;
-      clearInterval(pingT); pingT = setInterval(() => { try { ws.send('ping'); } catch (e) {} }, 25000);
+      clearInterval(pingT); rtt = 0; window.PLAZA_PING = 0;
+      // Round-trip time to the server, shown as "ms" in the clock menu. The server answers
+      // 'ping' with 'pong' without waking up, so this costs nothing.
+      const ping = () => { if (pingAt && performance.now() - pingAt < 10000) return; pingAt = performance.now(); try { ws.send('ping'); } catch (e) {} };
+      pingT = setInterval(ping, 3000); setTimeout(ping, 300);
       if (Object.keys(myPr).length) send({ t: 'pr', d: myPr });
       for (const [c, s] of subs) send({ t: 'sub', c, n: s.n });
       for (const [q, p] of pend) send(p.msg);
       connL.forEach(f => f(true));
     };
     ws.onmessage = ev => {
-      if (ev.data === 'pong') return;
+      if (ev.data === 'pong') { if (pingAt) { const ms = performance.now() - pingAt; pingAt = 0; rtt = rtt ? rtt * 0.7 + ms * 0.3 : ms; window.PLAZA_PING = Math.max(1, Math.round(rtt)); } return; }
       let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
       switch (m.t) {
         case 'me': myPeer = m.peer; admin = !!m.admin; meWait.forEach(f => f()); meWait = []; peers.clear(); peerChanged(); break;
@@ -57,7 +61,7 @@
       }
     };
     ws.onclose = () => {
-      const was = open; open = false; clearInterval(pingT);
+      const was = open; open = false; clearInterval(pingT); pingAt = 0; window.PLAZA_PING = 0;
       if (peers.size) { peers.clear(); peerChanged(); }
       if (was) connL.forEach(f => f(false));
       retry();
@@ -79,7 +83,7 @@
   }
 
   /* ---------- room ---------- */
-  const PR_GAP = 125; // ms between presence sends; keeps the free plan's message budget
+  const PR_GAP = 100; // ms between presence sends; keeps the free plan's message budget
   function flushPr() {
     prTimer = 0; if (!prDirty) return;
     if (send({ t: 'pr', d: prDirty })) { prDirty = null; prLast = Date.now(); }

@@ -1081,7 +1081,7 @@ function update(dt){
   if(fade>0)fade=Math.max(0,fade-dt*2.5);
   const now=performance.now(),ptg=petTag(),key=`${ptg},${me.z?1:0},${me.scene},${(me.x/T).toFixed(2)},${(me.y/T).toFixed(2)},${me.d},${me.m},${me.sit?(me.sit.bed?2:1):0}`;
   if(room&&entered&&key!==lastKey&&now-lastSent>80){lastSent=now;lastKey=key;
-    room.presence({p:{sc:me.scene,x:+(me.x/T).toFixed(2),y:+(me.y/T).toFixed(2),d:me.d,m:me.m?1:0,s:me.sit?(me.sit.bed?2:1):0,z:me.z?1:0},n:nick,c:color,o:outfit,pt:ptg,mt:me.mount||'',mm:me.mm|0,u:myId||''}).catch(()=>{})}
+    room.presence({p:{sc:me.scene,x:+(me.x/T).toFixed(2),y:+(me.y/T).toFixed(2),d:me.d,m:me.m?1:0,s:me.sit?(me.sit.bed?2:1):0,z:me.z?1:0},n:nick,c:color,o:outfit,pt:ptg,mt:me.mount||'',mm:me.mm|0,u:myId||'',jt:WORLD.jt||0}).catch(()=>{})}
 }
 function hears(r){return r.sc===me.scene&&(Math.hypot(r.x-me.x,r.y-me.y)<=HEAR||onStage(r.sc,r.x,r.y))}
 function onPeers(list){
@@ -1093,6 +1093,7 @@ function onPeers(list){
     if(r.sc&&r.sc!==sc){r.x=pos.x*T;r.y=pos.y*T}
     {const ns=!!pos.s;if(ns!==!!r.s){if(ns)r.sitAt=performance.now();else r.standAt=performance.now()}if(typeof pr.wv==='number'&&pr.wv!==r.wvAt){if(r.wvAt!==undefined)r.wv=performance.now();r.wvAt=pr.wv}}
     Object.assign(r,{sc,tx:pos.x*T,ty:pos.y*T,d:(pos.d|0)%4,m:!!pos.m,z:pos.z===1?1:0,s:pos.s===2?2:pos.s?1:0,n,c:safeColor(pr.c),v:pr.v===1,vs:pr.vs===1,pt:typeof pr.pt==='string'?pr.pt.slice(0,22):'',mt:['sarimanok','minokawa','magindara','sigbin','bakunawa'].includes(pr.mt)?pr.mt:'',mm:[0,1,2].includes(pr.mm)?pr.mm:0,uid:typeof pr.u==='string'&&/^[\w-]{1,80}$/.test(pr.u)?pr.u:''});{const no=cleanOutfit(pr.o);if(no){const k=JSON.stringify(no);if(k!==r.ok){r.ok=k;r.outfit=no}}else if(!r.outfit)r.outfit=defaultOutfit(n+p.peer,r.c)}
+    r.jt=typeof pr.jt==='number'&&pr.jt>0?pr.jt:0;if(typeof pr.wk==='number'&&pr.wk!==r.wk){r.wk=pr.wk;r.wkAt=Date.now()}
     const sy=pr.say;if(sy&&sy.at!==r.lastSay){r.lastSay=sy.at;const t=String(sy.t||'').slice(0,120);if(t){r.say=t;r.sayTime=performance.now();if(entered&&hears(r)){sfx('chat')}if(entered&&hears(r))addLog(onStage(r.sc,r.x,r.y)?n+' · stage':n,t)}}}
   for(const k of [...others.keys()])if(!seen.has(k)){others.delete(k);if(typeof voiceDrop==='function')voiceDrop(k)}
   setNet();
@@ -1220,8 +1221,34 @@ const SKYK=[[0,[222,206,226],[34,18,8]],[.06,[250,244,232],[20,14,2]],[.2,[255,2
 const WXP={sunny:{cloud:0,rain:0,dark:0,storm:0,sun:1},cloudy:{cloud:1,rain:0,dark:.17,storm:0,sun:0},rain:{cloud:1.3,rain:.55,dark:.28,storm:0,sun:0},storm:{cloud:1.6,rain:1,dark:.42,storm:1,sun:0}};
 const WX={cloud:1,rain:0,dark:.17,storm:0,sun:0},AMB={m:[255,255,255],a:[0,0,0],night:0,t:.3,flash:0};let curT=-1,wxInit=false,nextFlash=0,flashT=-1;
 const phaseName=t=>t<.25||t>=.9583?'Morning':t<.4375?'Afternoon':t<.5?'Sunset':t<.5417?'Semi-night':'Night';
-function wxName(){if(SET.wx!=='auto')return SET.wx;const slot=Math.floor(Date.now()/180000),r=hr(slot,7,3);return r<.36?'sunny':r<.7?'cloudy':r<.9?'rain':'storm'}
-function targetT(){const base=(Date.now()%DAY_MS)/DAY_MS;if(TIME_T[SET.time]!==undefined){SET.tOff=(TIME_T[SET.time]-base+1)%1;SET.time='own';saveSet()}
+/* ---------- shared world clock: time of day and weather for the whole town ----------
+   The player who has been online longest is the "keeper": everyone follows their clock.
+   When the last player leaves, the clock is saved and pauses; the next player to log in
+   continues from where it stopped. Weather follows the same clock, so it is shared too. */
+const WORLD={base:Date.now(),at:Date.now(),ready:false,jt:0,lastSave:0,lastCast:0,keeper:false,docs:null,since:0};
+function worldNow(){return WORLD.base+(Date.now()-WORLD.at)}
+function worldSet(w){if(typeof w==='number'&&isFinite(w)){WORLD.base=w;WORLD.at=Date.now()}}
+function worldKeeper(){let best={jt:WORLD.jt,peer:VOICE&&VOICE.myPeer||'',me:true};
+  for(const[k,r]of others)if(r.jt>0&&(r.jt<best.jt||r.jt===best.jt&&String(k)<String(best.peer)))best={jt:r.jt,peer:k,me:false,r};return best}
+function worldSave(){const data={w:Math.round(worldNow()),at:Date.now()};WORLD.lastSave=Date.now();
+  if(db&&myId&&myId!=='local')db.doc('world/'+myId).set(data).catch(()=>{});else ls.set('plaza.world',data)}
+function worldLoad(){/* the most recently saved clock wins */let best=null;
+  if(db&&WORLD.docs){for(const d of WORLD.docs.values())if(d&&typeof d.w==='number'&&typeof d.at==='number'&&(!best||d.at>best.at))best=d}
+  else{const d=ls.get('plaza.world',null);if(d&&typeof d.w==='number')best=d}
+  if(best)worldSet(best.w)}
+function worldTick(){if(!entered)return;const now=Date.now();if(!WORLD.jt){WORLD.jt=now;WORLD.since=now}
+  const k=worldKeeper();WORLD.keeper=k.me;
+  if(!k.me){if(typeof k.r.wk==='number'){const tgt=k.r.wk+(now-(k.r.wkAt||now));if(!WORLD.ready||Math.abs(tgt-worldNow())>2000)worldSet(tgt);WORLD.ready=true}return}
+  if(!WORLD.ready){/* alone: wait briefly for other players and the saved clock, then take over */
+    if(db&&!WORLD.docs&&now-WORLD.since<4000)return;if(room&&!connected&&now-WORLD.since<4000)return;if(now-WORLD.since<1500)return;
+    worldLoad();WORLD.ready=true;WORLD.lastCast=0}
+  if(room&&now-WORLD.lastCast>5000){WORLD.lastCast=now;room.presence({jt:WORLD.jt,wk:Math.round(worldNow())}).catch(()=>{})}
+  if(now-WORLD.lastSave>30000)worldSave()}
+setInterval(worldTick,500);
+addEventListener('pagehide',()=>{if(WORLD.keeper&&WORLD.ready)worldSave()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&WORLD.keeper&&WORLD.ready)worldSave()});
+function wxName(){if(SET.wx!=='auto')return SET.wx;const slot=Math.floor(worldNow()/180000),r=hr(slot,7,3);return r<.36?'sunny':r<.7?'cloudy':r<.9?'rain':'storm'}
+function targetT(){const base=(worldNow()%DAY_MS)/DAY_MS;if(TIME_T[SET.time]!==undefined){SET.tOff=(TIME_T[SET.time]-base+1)%1;SET.time='own';saveSet()}
   return SET.time==='own'?(base+(SET.tOff||0))%1:base}
 function atmosUpdate(dt,now){
   const tt=targetT();if(curT<0)curT=tt;else{const d=((tt-curT+1.5)%1)-.5;curT=(curT+d*Math.min(1,dt*(Math.abs(d)>.01?.9:6))+1)%1}
@@ -7841,13 +7868,13 @@ function settingsView(keep){const sh=document.querySelector('section.sheet'),was
   const cap=x=>x[0].toUpperCase()+x.slice(1);
   const WXN={sunny:'Sunny',cloudy:'Cloudy',rain:'Rainy',storm:'Thunderstorm'};
   const FXD={off:'No effects. Fastest; the plain pixel art.',low:'Colour grading and a soft vignette. Very light.',medium:'Adds bloom: lamps, glass and water glow softly.',high:'Adds lamp and window lighting, water reflections, cloud shadows and an edge blur.',ultra:'Adds sun rays, stronger bloom, sparkles on the water, colour fringing and film grain. For powerful phones.'};
-  const cyc=Math.floor((((Date.now()%DAY_MS)/DAY_MS)*10));
+  const cyc=Math.floor((((worldNow()%DAY_MS)/DAY_MS)*10));
   const kids=[h('h2',{id:'sheetTitle',text:'Settings'}),h('p',{className:'sub',text:'Saved on this device.'}),
     sec('sun','World',
       row('Time of day',clockStr(targetT())+' · '+phaseName(targetT()),h('div',{className:'chips seg',role:'group'},TIME_OPTS.map(([v,l])=>h('button',{type:'button',className:'chip',
           'aria-pressed':String(v==='auto'?SET.time==='auto':SET.time==='own'&&phaseName(targetT())===l),text:v==='auto'?'Town clock':l,
-          on:{click:()=>{if(v==='auto'){SET.time='auto';SET.tOff=0}else{SET.time='own';SET.tOff=(TIME_T[v]-(Date.now()%DAY_MS)/DAY_MS+1)%1}saveSet();settingsView(true)}}}))),
-        SET.time==='auto'?'Day turns to night and back every 10 minutes, the same for everyone in town.':'Your clock jumped to the time you picked and keeps running from there. Tap Town clock to match everyone again.'),
+          on:{click:()=>{if(v==='auto'){SET.time='auto';SET.tOff=0}else{SET.time='own';SET.tOff=(TIME_T[v]-(worldNow()%DAY_MS)/DAY_MS+1)%1}saveSet();settingsView(true)}}}))),
+        SET.time==='auto'?'Day turns to night and back every 10 minutes, the same for everyone in town. The town clock pauses while nobody is online.':'Your clock jumped to the time you picked and keeps running from there. Tap Town clock to match everyone again.'),
       row('Weather',WXN[wxName()],seg('wx',WX_OPTS),SET.wx==='auto'?'Changes every few minutes, the same for everyone in town.':'Weather is fixed for you only.')),
     sec('sound','Sound',
       row('Music',null,seg('mus',[[0,'Off'],[1,'Low'],[2,'Medium'],[3,'High']],auVol),'Calm town tunes that turn soft and slow after sunset.'),
@@ -7871,7 +7898,7 @@ function clockStr(t){const m=Math.floor(((t*24+6)%24)*6)*10,hh=Math.floor(m/60),
 function hudUpdate(){const b=$('#hudBtn');b.setAttribute('aria-expanded',String(!!SET.hud));$('#hudTxt').hidden=!SET.hud;
   const n=AMB.night;b.style.setProperty('--hudc',n>.5?'#9fb4ff':n>.2?'#ffb27a':'#ffd15c');
   if(!SET.hud)return;const w=wxName();
-  $('#hudTxt').replaceChildren(h('span',{className:'hf',text:(fpsNow||'–')+' fps'}),h('span',{className:'hs',text:'·'}),h('span',{className:'hc',text:clockStr(targetT())}),h('span',{className:'hs',text:'·'}),h('span',{text:phaseName(targetT())}),h('span',{className:'hs',text:'·'}),h('span',{text:WXI[w]+' '+WXL[w]}),h('span',{className:'hs',text:'·'}),h('span',{className:'hp',text:String(me.scene).startsWith('l:')?landTitle(ownerOf(me.scene)):INT_NAME[sceneKey(me.scene)]?firstName(regName(ownerOf(me.scene))||'')+(regName(ownerOf(me.scene))?"'s ":'')+INT_NAME[sceneKey(me.scene)]:PLACE[me.scene]||''}),h('span',{className:'hs',text:'·'}),h('span',{className:'hn'+(room&&connected?'':' off'),text:!room?'⚠ Solo ('+(roomWhy||'not connected')+')':connected?'👥 '+(others.size+1)+' online':'Reconnecting…'}))}
+  const pg=window.PLAZA_PING;$('#hudTxt').replaceChildren(h('span',{className:'hf',text:(fpsNow||'–')+' fps'}),...(pg>0&&room&&connected?[h('span',{className:'hs',text:'·'}),h('span',{className:'hms',style:'color:'+(pg<120?'#4ade80':pg<250?'#facc15':'#f87171'),text:pg+' ms'})]:[]),h('span',{className:'hs',text:'·'}),h('span',{className:'hc',text:clockStr(targetT())}),h('span',{className:'hs',text:'·'}),h('span',{text:phaseName(targetT())}),h('span',{className:'hs',text:'·'}),h('span',{text:WXI[w]+' '+WXL[w]}),h('span',{className:'hs',text:'·'}),h('span',{className:'hp',text:String(me.scene).startsWith('l:')?landTitle(ownerOf(me.scene)):INT_NAME[sceneKey(me.scene)]?firstName(regName(ownerOf(me.scene))||'')+(regName(ownerOf(me.scene))?"'s ":'')+INT_NAME[sceneKey(me.scene)]:PLACE[me.scene]||''}),h('span',{className:'hs',text:'·'}),h('span',{className:'hn'+(room&&connected?'':' off'),text:!room?'⚠ Solo ('+(roomWhy||'not connected')+')':connected?'👥 '+(others.size+1)+' online':'Reconnecting…'}))}
 $('#hudBtn').onclick=()=>{SET.hud=!SET.hud;saveSet();hudUpdate()};setInterval(hudUpdate,500);hudUpdate();
 
 /* ---------- dressing room ---------- */
@@ -8187,6 +8214,7 @@ $('#playFs').addEventListener('click',()=>{$('#nick').setCustomValidity('');cons
   db.collection('pins').limit(300).onSnapshot(snap=>{pinDocs=new Map(snap.docs.map(x=>[x.id,x.data()||{}]));rebuildBoard('n')},()=>{});
   db.collection('reg').limit(500).onSnapshot(snap=>{regDocs=mergeLocal('reg',new Map(snap.docs.map(x=>[x.id,x.data()||{}])))},()=>{});
   db.collection('land').limit(500).onSnapshot(snap=>{landDocs=mergeLocal('land',new Map(snap.docs.map(x=>[x.id,x.data()||{}])))},()=>{});
+  db.collection('world').limit(50).onSnapshot(snap=>{WORLD.docs=new Map(snap.docs.map(x=>[x.id,x.data()||{}]))},()=>{WORLD.docs=new Map()});
   db.collection('gchat').limit(200).onSnapshot(snap=>gOnSnap(new Map(snap.docs.map(x=>[x.id,x.data()||{}]))),()=>{});
 })();
 function localMode(){db=null;isAdmin=true;if(!myId)myId='local';regDocs=mergeLocal('reg',regDocs);landDocs=mergeLocal('land',landDocs);setTimeout(()=>{gReady=true;gRender()},0);setTimeout(()=>toast('Preview mode','Notes and announcements stay on this device only in this view.'),1500)}

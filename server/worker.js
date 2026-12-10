@@ -22,7 +22,7 @@
      {t:'ok', q} / {t:'err', q, m}
 */
 
-const COLLECTIONS = new Set(['posts', 'pins', 'reg', 'land', 'gchat', 'announcements', 'notes']);
+const COLLECTIONS = new Set(['posts', 'pins', 'reg', 'land', 'gchat', 'announcements', 'notes', 'world']);
 const MAX_DOC = 200 * 1024;          // bytes per document
 const MAX_PER_COLL = 2000;           // documents kept per collection
 const MAX_PRESENCE = 1800;           // bytes; must fit the 2 KB socket attachment
