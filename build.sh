@@ -1,11 +1,18 @@
 #!/bin/sh
-# Rebuilds index.html by inlining src/game.js into its <script> block.
+# Rebuilds the game from src/:
+#   index.html         Claude artifact / single-file version (src/game.js inlined)
+#   public/index.html  Cloudflare version (same, plus src/net-cloudflare.js for online play)
 set -e
 cd "$(dirname "$0")"
 node --check src/game.js
+node --check src/net-cloudflare.js
+node --check server/worker.js 2>/dev/null || node --input-type=module --check < server/worker.js
 python3 - <<'P'
-import re
-s=open('index.html').read();js=open('src/game.js').read()
+import re, os
+s=open('index.html').read();js=open('src/game.js').read();net=open('src/net-cloudflare.js').read()
 s=re.sub(r'<script>\n\{.*?\n\}\n</script>', lambda m:'<script>\n'+js+'</script>', s, flags=re.S)
 open('index.html','w').write(s);print('built index.html')
+i=s.index('<script>\n{')
+os.makedirs('public',exist_ok=True)
+open('public/index.html','w').write(s[:i]+'<script>\n'+net+'</script>\n'+s[i:]);print('built public/index.html')
 P
