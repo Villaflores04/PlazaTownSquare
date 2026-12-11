@@ -710,10 +710,13 @@ const SHOEC=['#4a3021','#1f1d24','#f4f1ea','#c0392b','#2f5fb0','#3f8a4a','#e88fb
 const OPT={g:['Masculine','Feminine'],b:['Slim','Regular','Broad'],ht:['Short','Regular','Tall'],
   hs:HAIR_M,tp:['T-shirt','Polo','Long sleeve','Hoodie','Dress','Barong','Filipiniana','Sando','Jersey','Jacket','Sweater','Overalls','Kimona'],
   bt:['Pants','Shorts','Skirt','Jeans','Long skirt','Malong'],ss:['Sneakers','Leather shoes','Tsinelas','Boots','Bakya'],
-  gl:['None','Glasses','Sunglasses','Round glasses','Heart shades'],nk:['None','Necklace','Bow tie','Scarf','Sampaguita','Necktie','Shell necklace','Pearls'],
-  hat:['None','Cap','Beanie','Sun hat','Salakot','Bucket hat','Beret','Bandana','Flower crown','Ribbon','Putong','Straw hat']};
-const OKEYS={sk:6,g:2,b:3,ht:3,hs:8,hc:9,tp:13,tc:11,bt:6,bc:8,sh:8,ss:5,gl:5,nk:8,hat:12,hac:11};
-function cleanOutfit(o){if(!o||typeof o!=='object')return null;const r={};for(const k in OKEYS){const v=Number(o[k])|0;r[k]=v>=0&&v<OKEYS[k]?v:0}return r}
+  gl:['None','Glasses','Sunglasses','Round glasses','Heart shades','Cat-eye glasses','Big shades'],nk:['None','Necklace','Bow tie','Scarf','Sampaguita','Necktie','Puka necklace','Pearls','Choker'],
+  hat:['None','Cap','Beanie','Sun hat','Salakot','Bucket hat','Beret','Bandana','Flower crown','Ribbon','Putong','Straw hat','Headband','Gumamela','Peineta']};
+const OKEYS={sk:6,g:2,b:3,ht:3,hs:8,hc:9,tp:13,tc:11,bt:6,bc:8,sh:8,ss:5,gl:7,nk:9,hat:15,hac:11};
+/* accessories are separate for masculine (0) and feminine (1) characters */
+const ACC_G={hat:[[0,1,2,4,5,7,10,11],[0,3,6,8,9,12,13,14]],gl:[[0,1,2,3],[0,4,5,6]],nk:[[0,2,3,5,6],[0,1,4,7,8]]};
+const accOk=(k,v,g)=>!ACC_G[k]||ACC_G[k][g?1:0].includes(v);
+function cleanOutfit(o){if(!o||typeof o!=='object')return null;const r={};for(const k in OKEYS){const v=Number(o[k])|0;r[k]=v>=0&&v<OKEYS[k]?v:0}for(const k in ACC_G)if(!accOk(k,r[k],r.g))r[k]=0;return r}
 function defaultOutfit(seed,col){const h=k=>hash(seed+k),g=h('g')%2;
   return{sk:1+h('k')%4,g,b:1,ht:1,hs:h('h')%7,hc:h('c')%6,tp:0,tc:Math.max(0,CLOTH.indexOf(col)),bt:0,bc:h('p')%5,sh:h('s')%2,gl:0,nk:0,hat:0,hac:3}}
 
@@ -927,6 +930,12 @@ function renderChar(o,dir,frame,sit,blink){
   if(o.gl===4&&!back){const H=['##..##','######','######','.####.','..##..'],LC='#e8456b',LD='#a8284a',heart=(x0,w)=>H.forEach((r,ry)=>{for(let i=0;i<w;i++)if(r[i]==='#')P(x0+i,hTop+8+ry,ry===0||i===0?mixc(LC,'#ffffff',.35):ry>2?LD:LC)});
     if(!side){heart(cx-8,6);heart(cx+2,6);P(cx-7,hTop+9,'#ffffff');P(cx+3,hTop+9,'#ffffff');R(cx-2,hTop+9,4,1,LD);R(cx-11,hTop+9,3,1,LD);R(cx+8,hTop+9,3,1,LD)}
     else{heart(cx+3,5);P(cx+4,hTop+9,'#ffffff');R(cx-2,hTop+9,5,1,LD)}}
+  if(o.gl===5&&!back){const F='#7a2a3a',FL='#b84a5c';
+    if(!side){for(const[x0,l]of[[cx-8,1],[cx+2,0]]){R(x0,hTop+8,6,1,F);R(x0+1,hTop+12,4,1,F);R(x0,hTop+9,1,3,F);R(x0+5,hTop+9,1,3,F);P(l?x0-1:x0+6,hTop+7,F);P(l?x0:x0+5,hTop+7,FL);P(x0+1,hTop+9,'#ffffff')}R(cx-2,hTop+9,4,1,F);R(cx-11,hTop+9,3,1,F);R(cx+8,hTop+9,3,1,F)}
+    else{R(cx+3,hTop+8,5,1,F);R(cx+4,hTop+12,3,1,F);R(cx+3,hTop+9,1,3,F);R(cx+7,hTop+9,1,3,F);P(cx+8,hTop+7,F);P(cx+4,hTop+9,'#ffffff');R(cx-2,hTop+9,5,1,F)}}
+  if(o.gl===6&&!back){const F='#3a2a22',L1='#5a3a2a',L2='#2a1a14';
+    if(!side){for(const x0 of[cx-9,cx+2]){R(x0,hTop+8,7,1,F);R(x0,hTop+13,7,1,F);R(x0,hTop+9,1,4,F);R(x0+6,hTop+9,1,4,F);R(x0+1,hTop+9,5,2,L1);R(x0+1,hTop+11,5,2,L2);P(x0+1,hTop+9,'#c8a890');P(x0+2,hTop+9,'#8a6a58')}R(cx-2,hTop+9,4,1,F);R(cx-11,hTop+9,2,1,F);R(cx+9,hTop+9,2,1,F)}
+    else{R(cx+3,hTop+8,6,1,F);R(cx+3,hTop+13,6,1,F);R(cx+3,hTop+9,1,4,F);R(cx+8,hTop+9,1,4,F);R(cx+4,hTop+9,4,2,L1);R(cx+4,hTop+11,4,2,L2);P(cx+4,hTop+9,'#c8a890');R(cx-2,hTop+9,5,1,F)}}
   /* ================= neckwear ================= */
   if(!back&&!side&&o.nk===1){const pts=[[cx-5,T0],[cx-4,T0+1],[cx-3,T0+2],[cx-2,T0+3],[cx+1,T0+3],[cx+2,T0+2],[cx+3,T0+1],[cx+4,T0]];pts.forEach(([x,y],i)=>P(x,y,i%2?'#b8902f':'#f0c95a'));
     R(cx-1,T0+3,2,3,'#3a9ad9');P(cx-1,T0+3,'#a8e1ff');P(cx,T0+5,'#2370ad')}
@@ -944,6 +953,7 @@ function renderChar(o,dir,frame,sit,blink){
     R(cx-2,T0+7,4,1,'#f6c9a8');R(cx-1,T0+8,2,1,'#f0b088');P(cx-2,T0+7,'#fde4cf');P(cx,T0+9,'#d08a60')}
   if(o.nk===7&&!back){if(!side){for(let k=0;k<=12;k++){const t=k/12,x=Math.round(cx-5+t*9),y=Math.round(T0+Math.sin(t*Math.PI)*4);P(x,y,k%2?'#e6dfd2':'#fbf8f1')}P(cx-1,T0+4,'#ffffff');P(cx,T0+5,'#d8d0c2')}
     else for(let k=0;k<4;k++)P(cx+1+k,T0+Math.floor(k/2),k%2?'#e6dfd2':'#fbf8f1')}
+  if(o.nk===8&&!back){if(!side){R(cx-3,T0-1,6,1,HT.D);P(cx-3,T0-1,HT.M);R(cx-1,T0,2,1,'#e0b450');P(cx-1,T0+1,'#f0c95a')}else R(cx-2,T0-1,5,1,HT.D)}
   if(fil){const SL=mixc(TP.M,'#ffffff',.55),SD=mixc(TP.M,'#ffffff',.25),sleeve=(x0,dirx)=>{const W=[3,5,6,6,5];W.forEach((w,k)=>{const y=T0-2+k;for(let i=0;i<w;i++){const x=x0+dirx*i;P(x,y,k===0||i===w-1?SD:((x+y)%3===0)?TP.L:SL)}})};
     if(!side){sleeve(cx-HW[2]+2,-1);sleeve(cx+HW[2]-3,1)}else sleeve(cx+1,-1)}
   /* ================= hats: fitted over the head and whatever hair is under them ================= */
@@ -984,6 +994,14 @@ function renderChar(o,dir,frame,sit,blink){
     if(o.hat===11){dome(hTop-6,band-1,cx-8,cx+7,ST,weave);for(let x=cx-8;x<=cx+7;x++){P(x,band-2,HT.M);P(x,band-1,HT.D)}
       brim(band,HWb+4,ST.L);brim(band+1,HWb+5,ST.M);brim(band+2,HWb+4,ST.D);for(const y of[band,band+1])for(let x=0;x<SPW;x++)if(G[y][x]&&(x+y)%3===0&&Math.abs(x-cx)>8)P(x,y,ST.D);
       for(const x of[cx-HWb-5,cx+HWb+4])P(x,band+2,ST.DD);if(!back){shadeFace(band+3,cx-10,cx+10);shadeFace(band+4,cx-9,cx+9)}}}
+  if(o.hat===12||o.hat===13||o.hat===14){const ext=(y0,y1)=>{let L=99,Rr=-1;for(let y=y0;y<=y1;y++)for(let x=0;x<SPW;x++)if(G[y][x]){if(x<L)L=x;if(x>Rr)Rr=x}return Rr<0?[cx-10,cx+9]:[L,Rr]};
+    if(o.hat===12){const top=x=>{for(let y=0;y<SPH;y++)if(G[y][x])return y;return hTop},C2=HT.L;
+      if(!side){const[bl,br]=ext(hTop+1,hTop+2);for(let x=bl;x<=br;x++){const y=Math.max(top(x),hTop-2)+((x-bl<2||br-x<2)?2:1);P(x,y,HT.M);P(x,y+1,HT.D);if(x%3===0)P(x,y,C2)}for(const x of[bl,br])for(let y=hTop+2;y<hTop+6;y++)P(x,y,HT.D)}
+      else{for(const x of[cx-1,cx])for(let y=top(x)+1;y<hTop+7;y++)P(x,y,x===cx?HT.D:HT.M)}}
+    if(o.hat===13){const fx=side?cx-3:back?cx+7:cx+8,fy=hTop+3,PC='#e2384a',PL='#ff6a78';[[-1,-2],[0,-2],[1,-2],[-2,-1],[-1,-1],[0,-1],[1,-1],[2,-1],[-2,0],[-1,0],[1,0],[2,0],[-2,1],[-1,1],[0,1],[1,1],[2,1],[-1,2],[0,2],[1,2]].forEach(([a,b])=>P(fx+a,fy+b,(a+b)%2?PC:PL));
+      P(fx,fy,'#ffd15c');P(fx+1,fy-1,'#ffd15c');P(fx-3,fy+2,'#4f9a4a');P(fx-2,fy+3,'#3f8a3a');P(fx+3,fy+2,'#4f9a4a')}
+    if(o.hat===14){const top=x=>{for(let y=0;y<SPH;y++)if(G[y][x])return y;return hTop},px=side?cx-5:cx,py=top(px)-1,GO='#d8b25a',GD='#a07a2a',TS='#7a3f22';
+      const rows=back?[3,5,6,7]:side?[2,3,4,4]:[2,4,5,5];rows.forEach((w,k)=>{const y=py-3+k;for(let x=px-w;x<px+w;x++){let c=((x+k)%3===0)?GO:k===0?GD:TS;if(k===0&&(x%2))c=GO;P(x,y,c)}});P(px,py-4,GO);P(px-2,py-3,'#fff1b8')}}
   if(lateWave)lateWave();
   /* ================= selective outline ================= */
   const out=G.map(r=>r.slice());
@@ -3522,7 +3540,7 @@ NPCS.push(
   {k:'mfish',sc:'m',name:'Aling Belen',x:12*T+8,y:4*T-1,talk:[12*T+8,5*T+10],o:{sk:2,g:1,b:1,ht:1,hs:5,hc:1,tp:0,tc:9,bt:2,bc:4,sh:0,gl:0,nk:0,hat:0,hac:0}},
   {k:'megg',sc:'m',name:'Mang Tonyo',x:16*T+16,y:4*T-1,talk:[16*T+16,5*T+10],o:{sk:3,g:0,b:2,ht:1,hs:1,hc:0,tp:1,tc:2,bt:0,bc:1,sh:1,gl:1,nk:0,hat:1,hac:6}},
   {k:'mveg',sc:'m',name:'Ate Lorna',x:21*T+16,y:4*T-1,talk:[21*T+16,5*T+10],o:{sk:1,g:1,b:1,ht:1,hs:3,hc:0,tp:0,tc:4,bt:2,bc:3,sh:0,gl:0,nk:1,hat:3,hac:2}},
-  {k:'msari',sc:'m',name:'Aling Pacing',x:29.5*T,y:8*T,talk:[29.5*T,8.6*T],o:{sk:2,g:1,b:1,ht:1,hs:6,hc:8,tp:1,tc:6,bt:2,bc:2,sh:0,gl:1,nk:0,hat:0,hac:0}});
+  {k:'msari',sc:'m',name:'Aling Pacing',x:29.5*T,y:8*T,talk:[29.5*T,8.6*T],o:{sk:2,g:1,b:1,ht:1,hs:6,hc:8,tp:1,tc:6,bt:2,bc:2,sh:0,gl:5,nk:0,hat:0,hac:0}});
 const SARI_FOOD=[{id:'chicharon',n:'Chicharon',e:'🥓',p:8,m:1.08,s:120},{id:'palamig',n:"Sago't gulaman",e:'🧋',p:12,m:1.12,s:150},{id:'banana',n:'Banana cue',e:'🍢',p:15,m:1.15,s:180}];
 for(const f of SARI_FOOD)ITEMS[f.id]={...f,tier:'common',cat:'food',stack:99,desc:`Eat it to walk ${Math.round((f.m-1)*100)}% faster for ${f.s/60} minutes.`};
 /* daily prices */
@@ -3633,14 +3651,15 @@ const PREM=[{id:'barong',key:'tp',v:5,n:'Barong Tagalog',e:'👔',p:350,d:'Sheer
   {id:'kimona',key:'tp',v:12,n:'Kimona',e:'👚',p:300,d:'Sheer Visayan blouse with embroidered hem. Lovely with a malong.'},
   {id:'malong',key:'bt',v:5,n:'Malong',e:'🧣',p:250,d:'Hand-woven tube skirt with bright Mindanao bands. Takes your bottoms colour.'},
   {id:'putong',key:'hat',v:10,n:'Putong',e:'🧕',p:180,d:'A wrapped cloth headdress tied with a side knot. Takes your hat colour.'},
-  {id:'bakya',key:'ss',v:4,n:'Bakya',e:'🩴',p:150,d:'Carved wooden clogs with a painted strap. Clack, clack!'}];
+  {id:'bakya',key:'ss',v:4,n:'Bakya',e:'🩴',p:150,d:'Carved wooden clogs with a painted strap. Clack, clack!'},
+  {id:'peineta',key:'hat',v:14,n:'Peineta',e:'🪮',p:200,d:'An ornate tortoiseshell-and-gold comb worn with the Filipiniana.'}];
 const premOwned=id=>{try{return entered&&myId&&(wal().own||[]).includes(id)}catch(e){return false}};
 function premLocked(key,i){const it=PREM.find(q=>q.key===key&&q.v===i);return!!it&&!premOwned(it.id)}
-NPCS.push({k:'mtailor',sc:'m',name:'Aling Ester',x:18.5*T,y:15*T-2,talk:[18.5*T,16*T+8],o:{sk:1,g:1,b:1,ht:1,hs:2,hc:0,tp:6,tc:5,bt:2,bc:2,sh:0,gl:1,nk:4,hat:0,hac:0}});
-function wearPrem(it,on){outfit=cleanOutfit({...outfit,[it.key]:on?it.v:0});ls.set('plaza.outfit',outfit);lastKey='';sfx('sparkle')}
+NPCS.push({k:'mtailor',sc:'m',name:'Aling Ester',x:18.5*T,y:15*T-2,talk:[18.5*T,16*T+8],o:{sk:1,g:1,b:1,ht:1,hs:2,hc:0,tp:6,tc:5,bt:2,bc:2,sh:0,gl:5,nk:4,hat:0,hac:0}});
+function wearPrem(it,on){if(on&&!accOk(it.key,it.v,outfit.g)){toast('Not for this character',it.n+' is for '+(outfit.g?'masculine':'feminine')+' characters.');return}outfit=cleanOutfit({...outfit,[it.key]:on?it.v:0});ls.set('plaza.outfit',outfit);lastKey='';sfx('sparkle')}
 function tailorView(n){const w=wal();sheetMode='npc';
-  const row=it=>{const own=(w.own||[]).includes(it.id),worn=outfit&&outfit[it.key]===it.v;return h('div',{className:'shoprow'},h('span',{},h('b',{text:`${it.e} ${it.n}`}),h('small',{text:' '+it.d})),
-    own?h('button',{className:'btn sm'+(worn?' ghost':''),text:worn?'Take off':'Wear',on:{click:()=>{wearPrem(it,!worn);tailorView(n)}}})
+  const row=it=>{const own=(w.own||[]).includes(it.id),worn=outfit&&outfit[it.key]===it.v,fits=accOk(it.key,it.v,outfit&&outfit.g);return h('div',{className:'shoprow'},h('span',{},h('b',{text:`${it.e} ${it.n}`}),h('small',{text:' '+it.d+(fits?'':(outfit.g?' (masculine only)':' (feminine only)'))})),
+    own&&!fits?h('button',{className:'btn sm ghost',text:'Owned',disabled:true}):own?h('button',{className:'btn sm'+(worn?' ghost':''),text:worn?'Take off':'Wear',on:{click:()=>{wearPrem(it,!worn);tailorView(n)}}})
       :h('button',{className:'btn sm',text:`${it.p} 🪙`,disabled:w.coins<it.p,on:{click:()=>{if(w.coins<it.p)return;w.coins-=it.p;w.own=[...(w.own||[]),it.id];saveW();wearPrem(it,true);toast(`${it.e} ${it.n}!`,'Tahi na! It is yours forever. You are wearing it now, and you can mix it with other clothes in the Dressing Room.');tailorView(n)}}}))};
   openSheet(mHead(n,'🧵','#8e4f9f','Patahian · made to fit'),h('div',{className:'paper sm',text:['Ay, bagay na bagay sa iyo! Everything here is sewn by hand.','A barong or a Filipiniana for the fiesta? I have the finest piña-style cloth.','Buy once and it is yours forever. Change colours anytime at the Dressing Room in Town Square.'][Math.floor(Math.random()*3)]}),
     h('p',{className:'coinrow',text:`🪙 ${w.coins} coins · owned ${PREM.filter(it=>(w.own||[]).includes(it.id)).length}/${PREM.length}`}),
@@ -8003,7 +8022,8 @@ function openDressing(){
     mg.fillStyle='rgba(0,0,0,.22)';mg.beginPath();mg.ellipse(W/2,220,30,7,0,0,7);mg.fill();
     mg.drawImage(img,Math.round(W/2-SPW*sc/2),220-SPH*sc+(walk&&ws%2?-sc:0),SPW*sc,SPH*sc)}
   const loopM=t=>{drawMirror(t);raf=requestAnimationFrame(loopM)};raf=requestAnimationFrame(loopM);
-  const chips=(key,labels,disabled)=>h('div',{className:'chips',role:'group'},labels.map((l,i)=>{const lk=premLocked(key,i);return h('button',{type:'button',className:'chip','aria-pressed':String(draft[key]===i),disabled:!!disabled||lk,title:lk?'Buy it from Aling Ester, the Palengke tailor':'',text:(lk?'🔒 ':'')+l,on:{click:()=>{draft[key]=i;renderPanel()}}})}));
+  const chipsG=key=>h('div',{className:'chips',role:'group'},ACC_G[key][draft.g?1:0].map(i=>{const l=OPT[key][i],lk=premLocked(key,i);return h('button',{type:'button',className:'chip','aria-pressed':String(draft[key]===i),disabled:lk,title:lk?'Buy it from Aling Ester, the Palengke tailor':'',text:(lk?'🔒 ':'')+l,on:{click:()=>{draft[key]=i;renderPanel()}}})}));
+  const chips=(key,labels,disabled)=>h('div',{className:'chips',role:'group'},labels.map((l,i)=>{const lk=premLocked(key,i);return h('button',{type:'button',className:'chip','aria-pressed':String(draft[key]===i),disabled:!!disabled||lk,title:lk?'Buy it from Aling Ester, the Palengke tailor':'',text:(lk?'🔒 ':'')+l,on:{click:()=>{draft[key]=i;if(key==='g')for(const k in ACC_G)if(!accOk(k,draft[k],draft.g))draft[k]=0;renderPanel()}}})}));
   const swatches=(key,cols,label)=>h('div',{className:'sws',role:'group','aria-label':label},cols.map((c,i)=>h('button',{type:'button',className:'swc','aria-pressed':String(draft[key]===i),'aria-label':label+' '+(i+1),style:'background:'+c,on:{click:()=>{draft[key]=i;renderPanel()}}})));
   const group=(title,...kids)=>h('div',{className:'grp'},h('h4',{text:title}),...kids);
   const panel=h('div',{className:'panel-in'});
@@ -8018,13 +8038,13 @@ function openDressing(){
     {const shoes=[group('Footwear',chips('ss',OPT.ss)),group('Footwear colour',swatches('sh',SHOEC,'Shoe colour'))];
     if(tab==='bottom')kids=(draft.tp===4||draft.tp===6)?[h('p',{className:'note-small',text:'You are wearing a dress, so pants and skirts are hidden. Pick a different top to choose bottoms.'}),...shoes]
       :[group('Bottoms',chips('bt',OPT.bt)),group(draft.tp===11?'Overalls and bottoms colour':'Bottoms colour',swatches('bc',BOTC,'Bottoms colour')),...shoes]}
-    if(tab==='extras')kids=[group('Headwear (optional)',chips('hat',OPT.hat)),group('Eyewear',chips('gl',OPT.gl)),group('Neckwear',chips('nk',OPT.nk)),group('Hat and scarf colour',swatches('hac',CLOTH,'Accessory colour'))];
+    if(tab==='extras')kids=[h('p',{className:'note-small',text:draft.g?'Accessories for feminine characters.':'Accessories for masculine characters.'}),group('Headwear (optional)',chipsG('hat')),group('Eyewear',chipsG('gl')),group('Neckwear',chipsG('nk')),group('Hat and scarf colour',swatches('hac',CLOTH,'Accessory colour'))];
     panel.replaceChildren(...kids)}
   const turn=d=>{dir=[0,1,3,2][([0,1,3,2].indexOf(dir)+d+4)%4]};
   const wrap=h('div',{className:'wrap dresswrap',on:{click:e=>{if(e.target===wrap)close()}}});
   function close(){cancelAnimationFrame(raf);wrap.remove();dressOpen=false;keys.clear()}
   wrap._close=close;
-  const save=()=>{sfx('sparkle');for(const k in draft)if(premLocked(k,draft[k]))draft[k]=0;outfit=cleanOutfit(draft);ls.set('plaza.outfit',outfit);if(COLORS.includes(CLOTH[outfit.tc])){color=CLOTH[outfit.tc];ls.set('plaza.color',color)}lastKey='';close();toast('Looking good!','Everyone in town now sees your new outfit.')};
+  const save=()=>{sfx('sparkle');for(const k in draft)if(premLocked(k,draft[k])||(ACC_G[k]&&!accOk(k,draft[k],draft.g)))draft[k]=0;outfit=cleanOutfit(draft);ls.set('plaza.outfit',outfit);if(COLORS.includes(CLOTH[outfit.tc])){color=CLOTH[outfit.tc];ls.set('plaza.color',color)}lastKey='';close();toast('Looking good!','Everyone in town now sees your new outfit.')};
   wrap.append(h('section',{className:'dress panel',role:'dialog','aria-modal':'true','aria-labelledby':'dressTitle'},
     h('div',{className:'dhead'},h('div',{},h('h2',{id:'dressTitle',text:'Dressing Room'}),h('p',{className:'sub',text:'Try things on. The mirror shows your look before you wear it.'})),h('button',{type:'button',className:'x',text:'Close',on:{click:close}})),
     h('div',{className:'dgrid'},
@@ -8034,7 +8054,7 @@ function openDressing(){
         h('button',{type:'button',className:'btn ghost sm','aria-label':'Turn right',text:'▶',on:{click:()=>turn(1)}})),
         ),
       h('div',{className:'opts'},tabRow,panel)),
-    h('div',{className:'dfoot'},h('button',{type:'button',className:'btn ghost surp','aria-label':'Surprise me with a random outfit',on:{click:()=>{for(const k in OKEYS){draft[k]=Math.floor(Math.random()*OKEYS[k]);if(premLocked(k,draft[k]))draft[k]=0}if(Math.random()<.6)draft.hat=0;if(Math.random()<.6)draft.gl=0;if(Math.random()<.5)draft.nk=0;draft.b=Math.random()<.7?1:draft.b;renderPanel()}}},'🎲',h('span',{className:'lbl',text:' Random'})),h('button',{type:'button',className:'btn ghost',text:'Cancel',on:{click:close}}),h('button',{type:'button',className:'btn',text:'Wear this look',on:{click:save}}))));
+    h('div',{className:'dfoot'},h('button',{type:'button',className:'btn ghost surp','aria-label':'Surprise me with a random outfit',on:{click:()=>{for(const k in OKEYS){draft[k]=Math.floor(Math.random()*OKEYS[k]);if(premLocked(k,draft[k]))draft[k]=0}for(const k in ACC_G){const L=ACC_G[k][draft.g?1:0];draft[k]=L[Math.floor(Math.random()*L.length)];if(premLocked(k,draft[k]))draft[k]=0}if(Math.random()<.6)draft.hat=0;if(Math.random()<.6)draft.gl=0;if(Math.random()<.5)draft.nk=0;draft.b=Math.random()<.7?1:draft.b;renderPanel()}}},'🎲',h('span',{className:'lbl',text:' Random'})),h('button',{type:'button',className:'btn ghost',text:'Cancel',on:{click:close}}),h('button',{type:'button',className:'btn',text:'Wear this look',on:{click:save}}))));
   renderPanel();document.body.append(wrap);setTimeout(()=>tabRow.querySelector('.tab').focus(),40);
 }
 
