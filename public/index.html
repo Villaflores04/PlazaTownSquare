@@ -1546,11 +1546,11 @@ function update(dt){
     me.d=Math.abs(vx)>Math.abs(vy)?(vx<0?1:2):(vy<0?3:0);me.anim+=dt}
   const st=entered&&onStage(me.scene,me.x,me.y);
   if(st&&!wasStage)toast("You're on stage","Everyone inside the Town Hall can read your chat, wherever they're standing.");wasStage=st;
-  for(const r of others.values()){const k=Math.min(1,dt*12);if(Math.hypot(r.tx-r.x,r.ty-r.y)>80){r.x=r.tx;r.y=r.ty}else{r.x+=(r.tx-r.x)*k;r.y+=(r.ty-r.y)*k}if(r.m)r.anim+=dt}
+  const SOLO=soloHere();for(const r of others.values()){r.sc=(r.rsc&&RM_IDS.has(r.rsc)&&r.rsc===me.scene&&(r.so||SOLO))?'_solo':r.rsc||r.sc;const k=Math.min(1,dt*12);if(Math.hypot(r.tx-r.x,r.ty-r.y)>80){r.x=r.tx;r.y=r.ty}else{r.x+=(r.tx-r.x)*k;r.y+=(r.ty-r.y)*k}if(r.m)r.anim+=dt}
   if(fade>0)fade=Math.max(0,fade-dt*2.5);
-  const now=performance.now(),ptg=petTag(),key=`${ptg},${me.z?1:0},${me.scene},${(me.x/T).toFixed(2)},${(me.y/T).toFixed(2)},${me.d},${me.m},${me.sit?(me.sit.bed?2:1):0}`;
+  const now=performance.now(),ptg=petTag(),key=`${ptg},${SOLO?1:0},${me.z?1:0},${me.scene},${(me.x/T).toFixed(2)},${(me.y/T).toFixed(2)},${me.d},${me.m},${me.sit?(me.sit.bed?2:1):0}`;
   if(room&&entered&&key!==lastKey&&now-lastSent>80){lastSent=now;lastKey=key;
-    room.presence({p:{sc:me.scene,x:+(me.x/T).toFixed(2),y:+(me.y/T).toFixed(2),d:me.d,m:me.m?1:0,s:me.sit?(me.sit.bed?2:1):0,z:me.z?1:0},n:nick,c:color,o:outfit,pt:ptg,mt:me.mount||'',mm:me.mm|0,u:myId||'',jt:WORLD.jt||0,wk:WORLD.keeper&&WORLD.ready?Math.round(worldNow()):0}).catch(()=>{})}
+    room.presence({p:{sc:me.scene,x:+(me.x/T).toFixed(2),y:+(me.y/T).toFixed(2),d:me.d,m:me.m?1:0,s:me.sit?(me.sit.bed?2:1):0,z:me.z?1:0},n:nick,c:color,o:outfit,pt:ptg,mt:me.mount||'',mm:me.mm|0,u:myId||'',so:SOLO?1:0,jt:WORLD.jt||0,wk:WORLD.keeper&&WORLD.ready?Math.round(worldNow()):0}).catch(()=>{})}
 }
 function hears(r){return r.sc===me.scene&&(Math.hypot(r.x-me.x,r.y-me.y)<=HEAR||onStage(r.sc,r.x,r.y))}
 function onPeers(list){
@@ -1559,9 +1559,9 @@ function onPeers(list){
     if(!pos||typeof pos.x!=='number'||typeof pos.y!=='number')continue;seen.add(p.peer);
     let r=others.get(p.peer);const n=String(pr.n||'Visitor').slice(0,16),sc=['o','h','b','r','c','p','s','m','mh','bt','b1','b2','b3','b4a','b5','m1','m2','m3','al','sea','bir','sky','ilalim','deep','kataw'].includes(pos.sc)||RM_IDS.has(pos.sc)||/^(l|ih|ib|ic|ik):[\w-]{1,80}$/.test(String(pos.sc))?pos.sc:'h';
     if(!r){r={x:pos.x*T,y:pos.y*T,anim:0,lastSay:pr.say&&pr.say.at,say:'',sayTime:0};others.set(p.peer,r);if(entered)addLog('Plaza',`${n} arrived`,true)}
-    if(r.sc&&r.sc!==sc){r.x=pos.x*T;r.y=pos.y*T}
+    if(r.rsc&&r.rsc!==sc){r.x=pos.x*T;r.y=pos.y*T}
     {const ns=!!pos.s;if(ns!==!!r.s){if(ns)r.sitAt=performance.now();else r.standAt=performance.now()}if(typeof pr.wv==='number'&&pr.wv!==r.wvAt){if(r.wvAt!==undefined)r.wv=performance.now();r.wvAt=pr.wv}}
-    Object.assign(r,{sc,tx:pos.x*T,ty:pos.y*T,d:(pos.d|0)%4,m:!!pos.m,z:pos.z===1?1:0,s:pos.s===2?2:pos.s?1:0,n,c:safeColor(pr.c),v:pr.v===1,vs:pr.vs===1,pt:typeof pr.pt==='string'?pr.pt.slice(0,22):'',mt:['sarimanok','minokawa','magindara','sigbin','bakunawa'].includes(pr.mt)?pr.mt:'',mm:[0,1,2].includes(pr.mm)?pr.mm:0,uid:typeof pr.u==='string'&&/^[\w-]{1,80}$/.test(pr.u)?pr.u:''});{const no=cleanOutfit(pr.o);if(no){const k=JSON.stringify(no);if(k!==r.ok){r.ok=k;r.outfit=no}}else if(!r.outfit)r.outfit=defaultOutfit(n+p.peer,r.c)}
+    Object.assign(r,{rsc:sc,so:pr.so===1,sc:(RM_IDS.has(sc)&&sc===me.scene&&(pr.so===1||soloHere()))?'_solo':sc,tx:pos.x*T,ty:pos.y*T,d:(pos.d|0)%4,m:!!pos.m,z:pos.z===1?1:0,s:pos.s===2?2:pos.s?1:0,n,c:safeColor(pr.c),v:pr.v===1,vs:pr.vs===1,pt:typeof pr.pt==='string'?pr.pt.slice(0,22):'',mt:['sarimanok','minokawa','magindara','sigbin','bakunawa'].includes(pr.mt)?pr.mt:'',mm:[0,1,2].includes(pr.mm)?pr.mm:0,uid:typeof pr.u==='string'&&/^[\w-]{1,80}$/.test(pr.u)?pr.u:''});{const no=cleanOutfit(pr.o);if(no){const k=JSON.stringify(no);if(k!==r.ok){r.ok=k;r.outfit=no}}else if(!r.outfit)r.outfit=defaultOutfit(n+p.peer,r.c)}
     r.jt=typeof pr.jt==='number'&&pr.jt>0?pr.jt:0;if(typeof pr.wk==='number'&&pr.wk>0&&pr.wk!==r.wk){r.wk=pr.wk;r.wkAt=Date.now()}
     const sy=pr.say;if(sy&&sy.at!==r.lastSay){r.lastSay=sy.at;const t=String(sy.t||'').slice(0,120);if(t){r.say=t;r.sayTime=performance.now();if(entered&&hears(r)){sfx('chat')}if(entered&&hears(r))addLog(onStage(r.sc,r.x,r.y)?n+' · stage':n,t)}}}
   for(const k of [...others.keys()])if(!seen.has(k)){others.delete(k);if(typeof voiceDrop==='function')voiceDrop(k)}
@@ -5917,7 +5917,7 @@ function wmWhere(sc,x,y){if(!sc)return null;if(RM_PARENT[sc])return wmWhere(RM_P
 let WMV=null,WM_RAF2=0;
 function mapView(){sheetMode='map';const A=wmAtlas(),S=Math.min(3,Math.max(1,window.devicePixelRatio||1)),VW=360,VH=480,cvw=h('canvas',{width:VW*S,height:VH*S,style:'width:100%;max-width:420px;display:block;margin:6px auto;border-radius:10px;border:3px solid #7a5a32;box-shadow:0 4px 14px rgba(0,0,0,.35);touch-action:none;cursor:grab'}),info=h('div',{className:'paper sm',style:'min-height:50px'});
   const meW=wmWhere(me.scene,me.x,me.y),meP=meW?A.P(...meW):[A.W/2,A.H/2];if(!WMV)WMV={z:1.1,cx:meP[0],cy:meP[1]};else{WMV.cx=meP[0];WMV.cy=meP[1]}
-  const setInfo=id=>{info.textContent='';const I=WMI[id];if(!I)return;const ppl=[...others.values()].filter(r=>{const q=wmWhere(r.sc,r.x,r.y);return q&&q[0]===id}).length;info.append(h('b',{text:(meW&&meW[0]===id?'📍 You are here · ':'')+I[0]}),h('div',{text:I[1]}),h('small',{text:(WAYS[id]?'✦ Teleport stone here':id==='mn'?'Enter from Gitnang Bundok':'No teleport stone, walk in')+(ppl?` · 🟢 ${ppl} player${ppl>1?'s':''} here`:'')}))};
+  const setInfo=id=>{info.textContent='';const I=WMI[id];if(!I)return;const ppl=[...others.values()].filter(r=>{const q=wmWhere(r.rsc||r.sc,r.x,r.y);return q&&q[0]===id}).length;info.append(h('b',{text:(meW&&meW[0]===id?'📍 You are here · ':'')+I[0]}),h('div',{text:I[1]}),h('small',{text:(WAYS[id]?'✦ Teleport stone here':id==='mn'?'Enter from Gitnang Bundok':'No teleport stone, walk in')+(ppl?` · 🟢 ${ppl} player${ppl>1?'s':''} here`:'')}))};
   setInfo(meW?meW[0]:'o');
   const toAtlas=(px,py)=>{const r=cvw.getBoundingClientRect(),vx=(px-r.left)/r.width*VW,vy=(py-r.top)/r.height*VH;return[WMV.cx+(vx-VW/2)/WMV.z,WMV.cy+(vy-VH/2)/WMV.z]};
   const clampV=()=>{const hw=VW/2/WMV.z,hh=VH/2/WMV.z;WMV.cx=Math.max(Math.min(hw,A.W/2),Math.min(A.W-Math.min(hw,A.W/2),WMV.cx));WMV.cy=Math.max(Math.min(hh,A.H/2),Math.min(A.H-Math.min(hh,A.H/2),WMV.cy))};
@@ -5937,7 +5937,7 @@ function mapView(){sheetMode='map';const A=wmAtlas(),S=Math.min(3,Math.max(1,win
   const draw=()=>{if(sheetMode!=='map'||!cvw.isConnected)return;const t=performance.now()/1000;g.setTransform(S,0,0,S,0,0);g.fillStyle='#2a3a2a';g.fillRect(0,0,VW,VH);g.imageSmoothingEnabled=WMV.z<1;
     g.save();g.translate(VW/2,VH/2);g.scale(WMV.z,WMV.z);g.translate(-WMV.cx,-WMV.cy);g.drawImage(A.c,0,0);
     const dot=(q,c,r)=>{if(!q)return;const[X,Y]=A.P(...q);g.fillStyle='#1e1610';g.beginPath();g.arc(X,Y,(r+1.2)/Math.max(.6,WMV.z)*1.2,0,6.283);g.fill();g.fillStyle=c;g.beginPath();g.arc(X,Y,r/Math.max(.6,WMV.z)*1.2,0,6.283);g.fill()};
-    for(const r of others.values())dot(wmWhere(r.sc,r.x,r.y),r.c||'#5ac87a',3);
+    for(const r of others.values())dot(wmWhere(r.rsc||r.sc,r.x,r.y),r.c||'#5ac87a',3);
     const q=wmWhere(me.scene,me.x,me.y);if(q){const[X,Y]=A.P(...q),k=1/Math.max(.6,WMV.z),p=(t*1.2)%1;g.strokeStyle=`rgba(255,60,50,${(.8*(1-p)).toFixed(2)})`;g.lineWidth=2*k;g.beginPath();g.ellipse(X,Y,(5+p*16)*k,(2.5+p*7)*k,0,0,6.283);g.stroke();
       const b=Math.abs(Math.sin(t*3))*3*k,Yp=Y-13*k-b;g.fillStyle='#1e1610';g.beginPath();g.arc(X,Yp,7*k,Math.PI*.85,Math.PI*2.15);g.lineTo(X,Y);g.closePath();g.fill();g.fillStyle='#e0302a';g.beginPath();g.arc(X,Yp,5.8*k,Math.PI*.85,Math.PI*2.15);g.lineTo(X,Y-1.5*k);g.closePath();g.fill();g.fillStyle='#fff';g.beginPath();g.arc(X,Yp,2.2*k,0,6.283);g.fill()}
     g.restore();
@@ -8435,7 +8435,12 @@ function givePow(k){const w=wal();w.pow=w.pow||{};if(w.pow[k])return;w.pow[k]=1;
 const DIWA={v:10};const diwaMax=()=>10+2*Object.keys(wal().charm||{}).length;
 function diwaUI(){let el=document.getElementById('diwa');const show=entered&&RM_IDS.has(me.scene);if(!el){el=document.createElement('div');el.id='diwa';el.style.cssText='position:fixed;right:16px;bottom:150px;width:92px;height:9px;border-radius:6px;background:rgba(20,20,40,.55);box-shadow:0 0 0 2px rgba(255,255,255,.7);z-index:5;pointer-events:none;overflow:hidden';el.innerHTML='<i style="display:block;height:100%;background:linear-gradient(90deg,#7ad8ff,#c8a0ff);width:100%"></i>';document.body.appendChild(el)}
   el.style.display=show?'block':'none';el.firstChild.style.width=(100*DIWA.v/diwaMax()).toFixed(0)+'%';el.title='Diwa '+DIWA.v+'/'+diwaMax()}
-setInterval(()=>{try{if(DIWA.v<diwaMax())DIWA.v=Math.min(diwaMax(),DIWA.v+1);diwaUI()}catch(e){}},1500);
+/* first time through a realm's story you play it alone; other players reappear once it is finished */
+function soloHere(){if(!entered||!RM_IDS.has(me.scene))return false;const r=RM[me.scene].realm;return !!STORY[r]&&!stDoneR(r)}
+function soloUI(){let el=document.getElementById('soloTag');const on=soloHere();if(!el){if(!on)return;el=document.createElement('div');el.id='soloTag';el.style.cssText='position:fixed;left:50%;top:12px;transform:translateX(-50%);padding:5px 12px;border-radius:14px;background:rgba(30,20,50,.72);color:#fff;font:600 12px system-ui,sans-serif;z-index:5;pointer-events:none;box-shadow:0 0 0 2px rgba(255,255,255,.5)';el.textContent='🔒 Story mode · solo';document.body.appendChild(el)}
+  el.style.display=on?'block':'none';const k=on?me.scene:'';if(SOLO_WAS&&!on&&RM_IDS.has(me.scene)&&RM[me.scene].realm===SOLO_WAS)toast('🌏 The realm opens up','Other travelers appear around you again.');SOLO_WAS=on?RM[me.scene].realm:(RM_IDS.has(me.scene)?null:SOLO_WAS&&null)}
+let SOLO_WAS=null;
+setInterval(()=>{try{if(DIWA.v<diwaMax())DIWA.v=Math.min(diwaMax(),DIWA.v+1);diwaUI();soloUI()}catch(e){}},1500);
 function usePow(k){const c=POW[k][2];if(DIWA.v<c){toast('Not enough Diwa','Your Diwa comes back by itself in a few seconds.');return false}DIWA.v-=c;diwaUI();return true}
 
 /* ---------- puzzle pieces ---------- */

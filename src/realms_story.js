@@ -11,7 +11,12 @@ function givePow(k){const w=wal();w.pow=w.pow||{};if(w.pow[k])return;w.pow[k]=1;
 const DIWA={v:10};const diwaMax=()=>10+2*Object.keys(wal().charm||{}).length;
 function diwaUI(){let el=document.getElementById('diwa');const show=entered&&RM_IDS.has(me.scene);if(!el){el=document.createElement('div');el.id='diwa';el.style.cssText='position:fixed;right:16px;bottom:150px;width:92px;height:9px;border-radius:6px;background:rgba(20,20,40,.55);box-shadow:0 0 0 2px rgba(255,255,255,.7);z-index:5;pointer-events:none;overflow:hidden';el.innerHTML='<i style="display:block;height:100%;background:linear-gradient(90deg,#7ad8ff,#c8a0ff);width:100%"></i>';document.body.appendChild(el)}
   el.style.display=show?'block':'none';el.firstChild.style.width=(100*DIWA.v/diwaMax()).toFixed(0)+'%';el.title='Diwa '+DIWA.v+'/'+diwaMax()}
-setInterval(()=>{try{if(DIWA.v<diwaMax())DIWA.v=Math.min(diwaMax(),DIWA.v+1);diwaUI()}catch(e){}},1500);
+/* first time through a realm's story you play it alone; other players reappear once it is finished */
+function soloHere(){if(!entered||!RM_IDS.has(me.scene))return false;const r=RM[me.scene].realm;return !!STORY[r]&&!stDoneR(r)}
+function soloUI(){let el=document.getElementById('soloTag');const on=soloHere();if(!el){if(!on)return;el=document.createElement('div');el.id='soloTag';el.style.cssText='position:fixed;left:50%;top:12px;transform:translateX(-50%);padding:5px 12px;border-radius:14px;background:rgba(30,20,50,.72);color:#fff;font:600 12px system-ui,sans-serif;z-index:5;pointer-events:none;box-shadow:0 0 0 2px rgba(255,255,255,.5)';el.textContent='🔒 Story mode · solo';document.body.appendChild(el)}
+  el.style.display=on?'block':'none';const k=on?me.scene:'';if(SOLO_WAS&&!on&&RM_IDS.has(me.scene)&&RM[me.scene].realm===SOLO_WAS)toast('🌏 The realm opens up','Other travelers appear around you again.');SOLO_WAS=on?RM[me.scene].realm:(RM_IDS.has(me.scene)?null:SOLO_WAS&&null)}
+let SOLO_WAS=null;
+setInterval(()=>{try{if(DIWA.v<diwaMax())DIWA.v=Math.min(diwaMax(),DIWA.v+1);diwaUI();soloUI()}catch(e){}},1500);
 function usePow(k){const c=POW[k][2];if(DIWA.v<c){toast('Not enough Diwa','Your Diwa comes back by itself in a few seconds.');return false}DIWA.v-=c;diwaUI();return true}
 
 /* ---------- puzzle pieces ---------- */
