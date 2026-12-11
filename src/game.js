@@ -2165,6 +2165,8 @@ const BAGCAPS=[20,30,40],BAGCOST=[0,500,2000];
 let WAL=null;
 const PETS={dog:{n:'Aspin puppy',e:'🐶',p:500,snd:'arf!',d:'brown, loyal and playful'},dogb:{n:'Patchy aspin',e:'🐕',p:600,snd:'arf!',d:'black and white spots'},cat:{n:'Puspin kitten',e:'🐱',p:450,snd:'meow',d:'orange and curious'},catg:{n:'Gray kitten',e:'🐈',p:550,snd:'meow',d:'soft and sleepy'},bunny:{n:'Bunny',e:'🐰',p:700,snd:'♪',d:'hops right behind you'}},PET_MAX=3;
 const PETPAL={dog:['#c8945a','#8a5a32'],dogb:['#f4f0e8','#3a3230'],cat:['#e8a050','#b8703a'],catg:['#b0b0bc','#70707e'],bunny:['#f6f2ea','#c4bab0']};
+const W_EXTRA=['tok','relic','pity','rmq','lore','charm','tp','pow','st','req','pz','tamed','lgs','wh'];
+function wExtra(w,out){for(const k of W_EXTRA){const v=w[k];if(v===undefined||v===null||typeof v==='function')continue;try{const j=JSON.stringify(v);if(j.length<16000)out[k]=JSON.parse(j)}catch(e){}}return out}
 function normW(w){w=w&&typeof w==='object'?w:{};let inv=[];
   if(Array.isArray(w.inv))for(const s of w.inv){if(s&&ITEMS[s.id]){const n=Math.max(1,Math.min(ITEMS[s.id].stack,s.n|0));inv.push({id:s.id,n})}}
   else{for(const k in (w.bag||{}))if(ITEMS[k]&&(w.bag[k]|0)>0)inv.push({id:k,n:Math.min(99,w.bag[k]|0)});if((w.bait|0)>0)inv.push({id:'bait',n:Math.min(99,w.bait|0)});if((w.rod|0)>0)inv.push({id:'rod'+Math.min(3,w.rod|0),n:1})}
@@ -2176,15 +2178,15 @@ function normW(w){w=w&&typeof w==='object'?w:{};let inv=[];
   const own=Array.isArray(w.own)?[...new Set(w.own.filter(k=>typeof k==='string'&&k.length<20))]:[];
   const po=w.po&&typeof w.po==='object'&&Number.isInteger(w.po.d)&&Array.isArray(w.po.done)?{d:w.po.d,done:[...new Set(w.po.done.filter(i=>i===0||i===1||i===2))]}:null;
   const pets=Array.isArray(w.pets)?w.pets.filter(p=>p&&PETS[p.k]&&typeof p.nm==='string').slice(0,PET_MAX).map(p=>({k:p.k,nm:p.nm.slice(0,14),at:+p.at||0})):[];
-  return{coins:Math.max(0,Math.min(1e7,typeof w.coins==='number'?Math.floor(w.coins):50)),inv,cap,seen,rod,net,fg,po,own,pets,pa:Math.max(0,Math.min(pets.length-1,w.pa|0)),pf:w.pf!==false,gift:!!w.gift,gift2:!!w.gift2,mxp:Math.max(0,Math.min(1e7,+w.mxp|0)),met:!!w.met,netMet:!!w.netMet,at:+w.at||0}}
+  return wExtra(w,{coins:Math.max(0,Math.min(1e7,typeof w.coins==='number'?Math.floor(w.coins):50)),inv,cap,seen,rod,net,fg,po,own,pets,pa:Math.max(0,Math.min(pets.length-1,w.pa|0)),pf:w.pf!==false,gift:!!w.gift,gift2:!!w.gift2,mxp:Math.max(0,Math.min(1e7,+w.mxp|0)),met:!!w.met,netMet:!!w.netMet,at:+w.at||0})}
 function wal(){const d=(landDocs.get(myId)||{}).wallet;if(WAL&&WAL.uid!==myId)WAL=null;if(!WAL){let l=null;try{l=JSON.parse(localStorage.getItem('plaza.wallet.'+myId)||'null')}catch(e){}WAL=normW(d&&(!l||(d.at||0)>(l.at||0))?d:l);WAL.uid=myId}
   else if(d&&(d.at||0)>WAL.at){WAL=normW(d);WAL.uid=myId}return WAL}
-function saveW(){const w=wal();w.at=Date.now();const out={coins:w.coins,inv:w.inv,cap:w.cap,seen:w.seen,rod:w.rod,net:w.net,fg:w.fg||{},po:w.po||null,own:w.own||[],pets:w.pets||[],pa:w.pa|0,pf:w.pf!==false,gift:!!w.gift,gift2:!!w.gift2,mxp:w.mxp|0,met:w.met,netMet:w.netMet,at:w.at};try{localStorage.setItem('plaza.wallet.'+myId,JSON.stringify(out))}catch(e){}coinBadge();saveLand(d=>{d.wallet=out}).catch(()=>{})}
+function saveW(){const w=wal();w.at=Date.now();if(typeof whispCoins==='function')whispCoins(w.coins);const out=wExtra(w,{coins:w.coins,inv:w.inv,cap:w.cap,seen:w.seen,rod:w.rod,net:w.net,fg:w.fg||{},po:w.po||null,own:w.own||[],pets:w.pets||[],pa:w.pa|0,pf:w.pf!==false,gift:!!w.gift,gift2:!!w.gift2,mxp:w.mxp|0,met:w.met,netMet:w.netMet,at:w.at});try{localStorage.setItem('plaza.wallet.'+myId,JSON.stringify(out))}catch(e){}coinBadge();saveLand(d=>{d.wallet=out}).catch(()=>{})}
 function coinBadge(){const b=$('#coinTxt');if(b)b.textContent=String(wal().coins)}
 const invCount=id=>wal().inv.reduce((a,s)=>a+(s.id===id?s.n:0),0);
 function invRoom(id,n=1){const w=wal(),st=ITEMS[id].stack;let room=0;for(const s of w.inv)if(s.id===id)room+=st-s.n;room+=(w.cap-w.inv.length)*st;return room>=n}
-function invAdd(id,n=1){const w=wal(),st=ITEMS[id].stack;if(!invRoom(id,n))return false;for(const s of w.inv){if(!n)break;if(s.id===id&&s.n<st){const k=Math.min(n,st-s.n);s.n+=k;n-=k}}
-  while(n>0){const k=Math.min(n,st);w.inv.push({id,n:k});n-=k}return true}
+function invAdd(id,n=1){const w=wal(),st=ITEMS[id].stack,n0=n;if(!invRoom(id,n))return false;for(const s of w.inv){if(!n)break;if(s.id===id&&s.n<st){const k=Math.min(n,st-s.n);s.n+=k;n-=k}}
+  while(n>0){const k=Math.min(n,st);w.inv.push({id,n:k});n-=k}try{whispEv('got',id,n0)}catch(e){}return true}
 function invTake(id,n=1){const w=wal();if(invCount(id)<n)return false;for(let i=w.inv.length-1;i>=0&&n>0;i--){const s=w.inv[i];if(s.id!==id)continue;const k=Math.min(n,s.n);s.n-=k;n-=k;if(!s.n)w.inv.splice(i,1)}return true}
 const TORD={legendary:0,epic:1,rare:2,uncommon:3,common:4,trash:5},CORD={fish:0,food:1,tools:2};
 function invSort(){wal().inv.sort((a,b)=>{const A=ITEMS[a.id],B=ITEMS[b.id];return CORD[A.cat]-CORD[B.cat]||TORD[A.tier]-TORD[B.tier]||A.n.localeCompare(B.n)||b.n-a.n})}
@@ -2244,7 +2246,7 @@ function drawFishing(t){if(!FST.st)return;const now=performance.now(),k=FST.st==
 
 /* ---- villagers ---- */
 function npcNear(){if(me.z)return null;for(const n of NPCS)if((n.sc||'c')===me.scene&&Math.hypot(me.x-n.talk[0],me.y-n.talk[1])<26)return n;return null}
-function npcView(n){if(n.rm)return rmNpcView(n);if(n.sc==='ilalim')return ilmNpcView(n);if(n.sc==='kataw')return katNpcView(n);if(['dayang','amir','laila','kaloy'].includes(n.k))return birNpcView(n);if(['tala','hangin','bagwis','amihan','liwayway'].includes(n.k))return skyNpcView(n);if(n.k==='food')return foodView(n);if(n.k==='mfish')return mSellView(n,['fish'],'🐟','#3f7fb8','Fish stall · pays more than anyone',['Ay, fresh catch! Today I pay better than the beach, suki.','Bring me fish from the beach or the river. Check the board, some fish pay double today!']);if(n.k==='mveg')return mSellView(n,['forage','farm'],'🥬','#4f9a3a','Vegetables & fruit · buys forage and crops',['Ang ganda! Crops, fruit, herbs, mushrooms… I buy them all.','Bring me crops from your farm, or mangoes, herbs and mushrooms from Sangandaan. I pay more than Mang Pido!']);if(n.k==='mseed')return seedView(n);if(n.k==='mbread')return breadView(n);if(n.k==='mtailor')return tailorView(n);if(n.k==='mfurn')return furnView(n);if(n.k==='berto')return bertoView(n);if(n.k==='andoy')return andoyView(n);if(n.k==='lando')return landoView(n);if(n.k==='mimi')return mimiView(n);if(n.k==='megg')return eggView(n);if(n.k==='msari')return sariView(n);if(n.k==='pido')return pidoView(n);if(n.k==='bug')return bugView(n);const w=wal(),av=n.k==='isko'?'🎣':n.k==='fish'?'🐟':'🪝';
+function npcView(n){try{whispEv('talk',n.k)}catch(e){}if(n.rm)return rmNpcView(n);if(n.sc==='ilalim')return ilmNpcView(n);if(n.sc==='kataw')return katNpcView(n);if(['dayang','amir','laila','kaloy'].includes(n.k))return birNpcView(n);if(['tala','hangin','bagwis','amihan','liwayway'].includes(n.k))return skyNpcView(n);if(n.k==='food')return foodView(n);if(n.k==='mfish')return mSellView(n,['fish'],'🐟','#3f7fb8','Fish stall · pays more than anyone',['Ay, fresh catch! Today I pay better than the beach, suki.','Bring me fish from the beach or the river. Check the board, some fish pay double today!']);if(n.k==='mveg')return mSellView(n,['forage','farm'],'🥬','#4f9a3a','Vegetables & fruit · buys forage and crops',['Ang ganda! Crops, fruit, herbs, mushrooms… I buy them all.','Bring me crops from your farm, or mangoes, herbs and mushrooms from Sangandaan. I pay more than Mang Pido!']);if(n.k==='mseed')return seedView(n);if(n.k==='mbread')return breadView(n);if(n.k==='mtailor')return tailorView(n);if(n.k==='mfurn')return furnView(n);if(n.k==='berto')return bertoView(n);if(n.k==='andoy')return andoyView(n);if(n.k==='lando')return landoView(n);if(n.k==='mimi')return mimiView(n);if(n.k==='megg')return eggView(n);if(n.k==='msari')return sariView(n);if(n.k==='pido')return pidoView(n);if(n.k==='bug')return bugView(n);const w=wal(),av=n.k==='isko'?'🎣':n.k==='fish'?'🐟':'🪝';
   const head=(sub)=>h('div',{className:'phead'},h('span',{className:'pav',style:'background:#3f7fa8',text:av}),h('div',{},h('h2',{id:'sheetTitle',text:n.name}),h('p',{className:'sub',text:sub})));
   const coins=()=>h('p',{className:'coinrow',text:`🪙 ${w.coins} coins · 🪱 ${invCount('bait')} bait · 🎣 ${RODS[w.rod].n} · 🎒 ${w.inv.length}/${w.cap}`});
   if(n.k==='isko'){let msg;
@@ -7546,6 +7548,7 @@ function render(t){
       ctx.fillStyle='#2b2233';ctx.fillRect(x-7,y-1,14,3);ctx.fillStyle='#e0b450';ctx.fillRect(x-6,y,12,1);ctx.fillRect(x-1,y-3,2,3);
       for(const dx of[-6,-2,2,6]){ctx.fillStyle='#fff6dc';ctx.fillRect(x+dx-1,y-3,2,3);ctx.fillStyle=Math.sin(t/120+dx)>0?'#ffd15c':'#ffb347';ctx.fillRect(x+dx-1,y-5,2,2)}}
     drawVignette(s,'20,10,0',.35);ctx.restore()}
+  try{whispDraw(t)}catch(e){}
   drawWeather(t,s,cx,cy,vw,vh);
   ctx=uctx;ctx.setTransform(1,0,0,1,0,0);if(uFull){ctx.clearRect(0,0,ui.width,ui.height);uFull=false}else for(const[x,y,w,h]of uDirty)ctx.clearRect(Math.floor(x*dpr)-2,Math.floor(y*dpr)-2,Math.ceil(w*dpr)+4,Math.ceil(h*dpr)+4);uDirty=[];ctx.setTransform(dpr,0,0,dpr,0,0);const S=(wx,wy)=>[(wx-cx)*scale,(wy-cy)*scale];
   ctx.font='700 12px "Pixelify Sans",sans-serif';ctx.textAlign='center';
@@ -7610,7 +7613,7 @@ function nearbyCount(){let n=0;for(const r of others.values())if(r.sc===me.scene
 function showChat(){if(!entered)return;const n=nearbyCount(),st=onStage(me.scene,me.x,me.y);$('#chatIn').placeholder=st?`Speak to the whole hall (${n} here)…`:n?`Say something to ${n} nearby…`:'Nobody nearby yet. Your bubble still shows.';$('#chatbar').hidden=false;$('#chatIn').focus()}
 function hideChat(){$('#chatbar').hidden=true;$('#chatIn').blur()}
 $('#chatBtn').onclick=()=>$('#chatbar').hidden?showChat():hideChat();
-$('#chatbar').addEventListener('submit',e=>{e.preventDefault();const t=$('#chatIn').value.trim().slice(0,120);if(!t){hideChat();return}
+$('#chatbar').addEventListener('submit',e=>{e.preventDefault();const t=$('#chatIn').value.trim().slice(0,120);if(!t){hideChat();return}try{whispEv('chat')}catch(e){}
   if(landCommand(t)){$('#chatIn').value='';hideChat();return}
   $('#chatIn').value='';sfx('send');myBubble={t,time:performance.now()};addLog(onStage(me.scene,me.x,me.y)?nick+' · stage':nick,t);if(room)room.presence({say:{t,at:Date.now()}}).catch(()=>{});hideChat()});
 
