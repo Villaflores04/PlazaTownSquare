@@ -706,11 +706,13 @@ const SKINS=['#fbe0c4','#f4cfa3','#e0ac7c','#c68a5e','#9c6440','#6e4429'];
 const HAIRC=['#1f1a1a','#3b2618','#6b3e22','#a66a3a','#d9a441','#eadcb0','#a23b2a','#e88fb4','#c9c6c2'];
 const CLOTH=['#e4573d','#f0a23b','#3fae5a','#2f8fd6','#8b5cf6','#e85d9c','#22b5b0','#5b6170','#f2d14b','#f4f1ea','#2b2a33'];
 const BOTC=['#3a3f66','#2c3550','#4b3a2e','#2f4a3a','#55505e','#c9b48a','#1f1d24','#8a2f3a'];
-const SHOEC=['#4a3021','#1f1d24','#f4f1ea','#c0392b','#2f5fb0'];
+const SHOEC=['#4a3021','#1f1d24','#f4f1ea','#c0392b','#2f5fb0','#3f8a4a','#e88fb4','#c9a24a'];
 const OPT={g:['Masculine','Feminine'],b:['Slim','Regular','Broad'],ht:['Short','Regular','Tall'],
-  hs:HAIR_M,tp:['T-shirt','Polo','Long sleeve','Hoodie','Dress','Barong','Filipiniana'],
-  bt:['Pants','Shorts','Skirt'],gl:['None','Glasses','Sunglasses'],nk:['None','Necklace','Bow tie','Scarf','Sampaguita'],hat:['None','Cap','Beanie','Sun hat','Salakot']};
-const OKEYS={sk:6,g:2,b:3,ht:3,hs:8,hc:9,tp:7,tc:11,bt:3,bc:8,sh:5,gl:3,nk:5,hat:5,hac:11};
+  hs:HAIR_M,tp:['T-shirt','Polo','Long sleeve','Hoodie','Dress','Barong','Filipiniana','Sando','Jersey','Jacket','Sweater','Overalls','Kimona'],
+  bt:['Pants','Shorts','Skirt','Jeans','Long skirt','Malong'],ss:['Sneakers','Leather shoes','Tsinelas','Boots','Bakya'],
+  gl:['None','Glasses','Sunglasses','Round glasses','Heart shades'],nk:['None','Necklace','Bow tie','Scarf','Sampaguita','Necktie','Shell necklace','Pearls'],
+  hat:['None','Cap','Beanie','Sun hat','Salakot','Bucket hat','Beret','Bandana','Flower crown','Ribbon','Putong','Straw hat']};
+const OKEYS={sk:6,g:2,b:3,ht:3,hs:8,hc:9,tp:13,tc:11,bt:6,bc:8,sh:8,ss:5,gl:5,nk:8,hat:12,hac:11};
 function cleanOutfit(o){if(!o||typeof o!=='object')return null;const r={};for(const k in OKEYS){const v=Number(o[k])|0;r[k]=v>=0&&v<OKEYS[k]?v:0}return r}
 function defaultOutfit(seed,col){const h=k=>hash(seed+k),g=h('g')%2;
   return{sk:1+h('k')%4,g,b:1,ht:1,hs:h('h')%7,hc:h('c')%6,tp:0,tc:Math.max(0,CLOTH.indexOf(col)),bt:0,bc:h('p')%5,sh:h('s')%2,gl:0,nk:0,hat:0,hac:3}}
@@ -739,17 +741,29 @@ function renderChar(o,dir,frame,sit,blink){
   const E=(x,y)=>{if(x>=0&&x<SPW&&y>=0&&y<SPH)G[y][x]=null};
   const R=(x,y,w,h,c)=>{for(let j=0;j<h;j++)for(let i=0;i<w;i++)P(x+i,y+j,c)};
   const span=(y,x0,x1,T,lt=.2,dk=.78)=>{const n=x1-x0;for(let x=x0;x<=x1;x++){const t=n>0?(x-x0)/n:.5;P(x,y,t<lt?T.L:t>dk?T.D:T.M)}};
-  const SK=tone(SKINS[o.sk]),HR=tone(HAIRC[o.hc]),barong=o.tp===5,fil=o.tp===6,TP=tone(barong?mixc('#f3ecd9',CLOTH[o.tc],.12):CLOTH[o.tc]),dress=o.tp===4||fil,BT=tone(dress?CLOTH[o.tc]:BOTC[o.bc]),SH=tone(SHOEC[o.sh]),HT=tone(CLOTH[o.hac]);
+  const SK=tone(SKINS[o.sk]),HR=tone(HAIRC[o.hc]),barong=o.tp===5,fil=o.tp===6,kim=o.tp===12,ovr=o.tp===11,bare=o.tp===7||o.tp===8,TP=tone(barong?mixc('#f3ecd9',CLOTH[o.tc],.12):kim?mixc(CLOTH[o.tc],'#ffffff',.42):CLOTH[o.tc]),dress=o.tp===4||fil,BT=tone(dress?CLOTH[o.tc]:BOTC[o.bc]),SH=tone(SHOEC[o.sh]),HT=tone(CLOTH[o.hac]);
   const fem=o.g===1,side=dir==='r',back=dir==='u';
   const ride=sit==='ride',tw=[6,7,8][o.b],lw=[4,5,6][o.b]-(fem?1:0),aw=fem?[2,3,3][o.b]:[3,3,4][o.b],legLen=ride?(side?8:6):sit?3:[7,9,11][o.ht];
   const cx=20,foot=SPH-1,legTop=foot-2-legLen,tBot=legTop-1,tTop=tBot-11,hTop=tTop-18;
-  const skirt=dress||o.bt===2,shorts=!dress&&o.bt===1,longSl=o.tp===2||o.tp===3||barong;
+  const longSk=dress||o.bt===4||o.bt===5,skirt=longSk||o.bt===2,shorts=!dress&&o.bt===1,longSl=o.tp===2||o.tp===3||barong||o.tp===9||o.tp===10,ss=o.ss|0;
+  const HM=new Uint8Array(SPW*SPH);
   const IRIS=tone(['#5a3a22','#2f6fc0','#3f8a3a','#7a5a2a'][hash(JSON.stringify([o.sk,o.hc]))%4]);
   const lift=frame===1?[2,0]:frame===2?[0,2]:frame===3?[1,0]:frame===4?[0,1]:[0,0],sw=frame===1?1:frame===2?-1:0;
   const sole=o.sh===2?'#cfc8bb':'#f2efe8';
+  const DIG={'0':['111','101','101','101','111'],'1':['010','110','010','010','111'],'2':['111','001','111','100','111'],'3':['111','001','111','001','111'],'7':['111','001','010','010','010'],'8':['111','101','111','101','111']};
+  const digits=(x,y,c,sh)=>{const num=String([23,7,8,10,13,1,17,32,33,21,11][o.tc%11]);[...num].forEach((d,i)=>{const g=DIG[d]||DIG['8'];g.forEach((r,ry)=>{for(let rx=0;rx<3;rx++)if(r[rx]==='1'){P(x+i*4+rx+(num.length===1?2:0),y+ry,c)}})})};
   /* ================= legs + shoes ================= */
-  const legPix=(x0,x1,y,j,len,dark)=>{const bare=skirt||(shorts&&j>=4);const T=bare?SK:BT;const c0=dark?{L:T.M,M:T.D,D:T.DD}:T;
-    span(y,x0,x1,c0,.25,.7);if(!bare&&!dark&&j===len-1){for(let x=x0;x<=x1;x++)P(x,y,T.D)}
+  const shoeStyle=(x0,x1,sy,dark,view)=>{if(!ss)return;const c=Math.round((x0+x1)/2);
+    if(ss===1){for(let x=x0;x<=x1;x++)P(x,sy+2,SH.DD);if(!back&&!dark)P(view==='s'?x1-1:x0+1,sy,mixc(SH.M,'#ffffff',.55))}
+    else if(ss===2){const S=dark?SK.D:SK.M;for(let x=x0;x<=x1;x++){P(x,sy,S);P(x,sy+1,S);P(x,sy+2,dark?SH.DD:SH.D)}
+      if(view==='s'){P(x1-2,sy,SH.M);P(x1-3,sy+1,SH.M);P(x1,sy+1,SK.L)}else if(!back){P(c,sy,SH.M);P(c-1,sy+1,SH.L);P(c+1,sy+1,SH.L);P(x0,sy+1,SK.L)}else P(c,sy+1,SH.M)}
+    else if(ss===3){for(let x=x0;x<=x1;x++)P(x,sy+2,SH.DD)}
+    else if(ss===4){for(let x=x0;x<=x1;x++){P(x,sy,dark?SH.D:(x%2?SH.M:SH.L));P(x,sy+1,dark?'#8a5c30':'#b07a44');P(x,sy+2,'#6e4a2a')}}};
+  const legPix=(x0,x1,y,j,len,dark)=>{const bare=skirt||(shorts&&j>=4);
+    if(ss===3&&j>=len-3&&len>3){const c0=dark?{L:SH.M,M:SH.D,D:SH.DD}:SH;span(y,x0,x1,c0,.25,.7);if(j===len-3)for(let x=x0;x<=x1;x++)P(x,y,dark?SH.M:mixc(SH.L,'#ffffff',.15));return}
+    const T=bare?SK:BT;const c0=dark?{L:T.M,M:T.D,D:T.DD}:T;
+    span(y,x0,x1,c0,.25,.7);if(!bare&&!dark&&j===len-1){for(let x=x0;x<=x1;x++)P(x,y,o.bt===3?BT.L:T.D)}
+    if(!bare&&o.bt===3&&!dark&&j<len-1&&j%2===0)P(x1,y,mixc(BT.D,'#e0b450',.45))
     if(!bare&&!dark&&j===Math.floor(len/2))P(x0+1,y,T.L);if(bare&&j===Math.floor(len/2)&&!dark)P(x0+1,y,SK.L)};
   if(ride&&!side){
     /* riding (front/back): legs straddle the saddle, splaying out and down either side */
@@ -765,27 +779,27 @@ function renderChar(o,dir,frame,sit,blink){
     xs.forEach(([x0,x1],i)=>{const len=legLen-lift[i];for(let j=0;j<len;j++)legPix(x0,x1,legTop+j,j,len,false);
       const sy=legTop+len,sx0=i?x0:x0-1,sx1=i?x1+1:x1;
       for(let x=sx0;x<=sx1;x++){P(x,sy,SH.M);P(x,sy+1,SH.M);P(x,sy+2,sole)}P(sx0+(i?1:1),sy,SH.L);P(sx0+(i?1:1),sy+1,SH.L);P(i?sx1:sx0,sy+1,SH.D);P(i?sx1:sx0,sy,SH.D);
-      if(!sit)P(Math.round((sx0+sx1)/2),sy,mixc(SH.M,'#ffffff',.6));if(back){for(let x=sx0;x<=sx1;x++)P(x,sy,SH.D)}});
+      if(!sit&&!ss)P(Math.round((sx0+sx1)/2),sy,mixc(SH.M,'#ffffff',.6));if(back&&ss!==2){for(let x=sx0;x<=sx1;x++)P(x,sy,ss===4?SH.M:SH.D)}shoeStyle(sx0,sx1,sy,false,'f')});
   }else{
     const st=frame===1?[-3,2]:frame===2?[2,-3]:frame===3?[0,-1]:frame===4?[-1,0]:[0,0],pass=frame>=3,up=frame===3?true:frame===4?false:null;
     [[st[0],true],[st[1],false]].forEach(([off,dark])=>{const x0=cx-3+off,x1=x0+4,lifted=pass&&dark===up,len=legLen-(frame>=1&&frame<=4&&(!pass||lifted)?1:0),y0=legTop+(frame>=1&&frame<=4&&!pass?1:0);
       for(let j=0;j<len;j++)legPix(x0,x1,y0+j,j,len,dark);const sy=y0+len;
-      for(let x=x0;x<=x1+2;x++){P(x,sy,dark?SH.D:SH.M);P(x,sy+1,dark?SH.D:SH.M);P(x,sy+2,dark?mixc(sole,'#000000',.2):sole)}if(!dark){P(x1+2,sy,SH.L);P(x0,sy,SH.D)}});
+      for(let x=x0;x<=x1+2;x++){P(x,sy,dark?SH.D:SH.M);P(x,sy+1,dark?SH.D:SH.M);P(x,sy+2,dark?mixc(sole,'#000000',.2):sole)}if(!dark){P(x1+2,sy,SH.L);P(x0,sy,SH.D)}shoeStyle(x0,x1+2,sy,dark,'s')});
   }
   /* ================= torso ================= */
   const HW=fem?[tw-3,tw-2,tw-2,tw-2,tw-2,tw-3,tw-3,tw-3,tw-2,tw-1,tw-1,tw-1]:[tw-1,tw+1,tw+1,tw+1,tw,tw,tw,tw,tw-1,tw-1,tw-1,tw-1];
   const sideW=fem?[4,5,5,5,5,4,4,4,5,5,5,5]:[5,6,6,6,6,5,5,5,5,5,5,5];
-  for(let j=0;j<12;j++){const y=tTop+j,pants=!dress&&!barong&&j>=10,T=pants?BT:TP;
+  for(let j=0;j<12;j++){const y=tTop+j,pants=!dress&&!barong&&(j>=10||(ovr&&j>=9)),T=pants?BT:TP;
     if(!side)span(y,cx-HW[j],cx+HW[j]-1,T,.16,.8);else span(y,cx-sideW[j],cx+sideW[j]-2,T,.25,.75)}
   /* skirt / dress */
-  if(skirt){const rows=dress?legLen+1:Math.max(5,legLen-2),startW=side?5:HW[11];
+  if(skirt){const rows=longSk?legLen+1:Math.max(5,legLen-2),startW=side?5:HW[11],MA=['#f2d14b','#c0392b','#2f8fd6','#3fae5a'];
     for(let k=0;k<rows;k++){const y=tBot+1+k,w=startW+1+Math.floor(k*.7),x0=side?cx-w+1:cx-w,x1=side?cx+w-1:cx+w-1;
-      for(let x=x0;x<=x1;x++){const fold=((x-x0)%4===0);let c=fold?BT.D:BT.M;if(x===x0)c=BT.L;if(x===x1)c=BT.D;if(k===rows-1)c=dress?mixc(BT.L,'#ffffff',.35):BT.L;if(k===rows-2&&!fold)c=k%2?BT.M:BT.M;P(x,y,c)}}
+      for(let x=x0;x<=x1;x++){const fold=((x-x0)%4===0);let c=fold?BT.D:BT.M;if(x===x0)c=BT.L;if(x===x1)c=BT.D;if(k===rows-1)c=dress?mixc(BT.L,'#ffffff',.35):BT.L;if(o.bt===5&&!dress){const b=k%6;if(b===2)c=((x+k)%4===0)?MA[(o.bc+1)%4]:MA[o.bc%4];else if(b===4)c=mixc(BT.M,MA[(o.bc+2)%4],.6);else if(b===3)c=((x+k)%2)?BT.D:BT.M}if(o.bt===4&&!dress&&k===rows-2)c=mixc(BT.M,'#ffffff',.3);P(x,y,c)}}
     if(!dress){for(let x=cx-HW[11];x<cx+HW[11];x++)P(x,tBot,BT.D)}}
   /* ================= front clothing details ================= */
   const T0=tTop;
   if(!side&&!back){
-    if(o.tp===0||o.tp===2){R(cx-3,T0,6,1,SK.M);R(cx-2,T0+1,4,1,SK.M);P(cx+2,T0,SK.D);P(cx+1,T0+1,SK.D);
+    if(o.tp===0||o.tp===2||ovr){R(cx-3,T0,6,1,SK.M);R(cx-2,T0+1,4,1,SK.M);P(cx+2,T0,SK.D);P(cx+1,T0+1,SK.D);
       for(const[x,y]of[[cx-4,T0],[cx-3,T0+1],[cx-2,T0+2],[cx-1,T0+2],[cx,T0+2],[cx+1,T0+2],[cx+2,T0+1],[cx+3,T0]])P(x,y,TP.D);
       R(cx-HW[3]+1,T0+3,2,2,TP.L);P(cx-HW[3]+2,T0+5,TP.L)}
     if(o.tp===1){R(cx-1,T0,2,2,SK.M);P(cx,T0+1,SK.D);const CL=mixc(TP.M,'#ffffff',.3),CD=TP.D;
@@ -802,20 +816,45 @@ function renderChar(o,dir,frame,sit,blink){
       const RB=mixc(TP.M,'#ffffff',.6);R(cx-HW[6],T0+6,HW[6]*2,2,RB);R(cx-HW[6],T0+7,HW[6]*2,1,mixc(TP.M,'#ffffff',.4));
       R(cx-3,T0+5,2,3,RB);R(cx+1,T0+5,2,3,RB);R(cx-1,T0+6,2,2,mixc(TP.D,'#ffffff',.3));P(cx-3,T0+5,'#ffffff');
       P(cx-HW[3]+2,T0+3,TP.D);P(cx+HW[3]-3,T0+3,TP.D);P(cx-HW[4]+2,T0+4,TP.D);P(cx+HW[4]-3,T0+4,TP.D)}
-    if(fem&&!dress&&o.tp!==3&&!barong){for(const x of[cx-5,cx-4,cx-3])P(x,T0+5,TP.D);for(const x of[cx+2,cx+3,cx+4])P(x,T0+5,TP.D);P(cx-5,T0+3,TP.L)}
-    if(!fem&&!dress&&o.tp!==3&&!barong){P(cx-4,T0+6,TP.D);P(cx-3,T0+7,TP.D);P(cx+3,T0+6,TP.D);P(cx+2,T0+7,TP.D)}
-    if(!dress&&!barong)R(cx-HW[9],T0+9,HW[9]*2,1,TP.D);
-    if(!dress&&!skirt&&!barong){R(cx-HW[10],T0+10,HW[10]*2,1,BT.DD);R(cx-1,T0+10,3,2,'#e0b450');P(cx,T0+10,'#fff1b8');P(cx+1,T0+11,'#b8902f');
+    if(bare){R(cx-3,T0,6,2,SK.M);R(cx-2,T0+2,4,1,SK.M);for(let j=0;j<3;j++){const a=cx-HW[j],b=cx+HW[j]-1;P(a,T0+j,SK.M);P(b,T0+j,SK.D);if(j<2){P(a+1,T0+j,SK.M);P(b-1,T0+j,SK.M)}}
+      const TR=o.tp===8?mixc(TP.M,'#ffffff',.72):TP.D;for(const[x,y]of[[cx-4,T0],[cx-3,T0+1],[cx-3,T0+2],[cx-2,T0+3],[cx+1,T0+3],[cx+2,T0+2],[cx+2,T0+1],[cx+3,T0]])P(x,y,TR);
+      for(let j=0;j<3;j++){P(cx-HW[j]+2-(j>1?1:0),T0+j,TR);P(cx+HW[j]-3+(j>1?1:0),T0+j,TR)}
+      if(o.tp===8){digits(cx-4,T0+4,TR,TP.D);for(let j=3;j<10;j++){P(cx-HW[j],T0+j,TR);P(cx+HW[j]-1,T0+j,TR)}}}
+    if(o.tp===9){const IN=mixc(CLOTH[(o.tc+5)%CLOTH.length],'#ffffff',.55);R(cx-1,T0,2,10,IN);P(cx-1,T0,SK.M);P(cx,T0,SK.M);for(let y=T0+1;y<T0+10;y++){P(cx-2,y,TP.DD);P(cx+1,y,y%2?TP.D:TP.DD)}
+      R(cx-5,T0,3,2,TP.D);R(cx+2,T0,3,2,TP.D);P(cx-5,T0,TP.L);P(cx+4,T0+1,TP.DD);R(cx-HW[7]+1,T0+7,3,1,TP.D);R(cx+HW[7]-4,T0+7,3,1,TP.D);R(cx-HW[9],T0+9,HW[9]*2,1,TP.DD)}
+    if(o.tp===10){R(cx-3,T0,6,1,SK.M);for(let x=cx-4;x<cx+4;x++)P(x,T0+1,x%2?TP.D:TP.M);const AC=mixc(TP.M,'#ffffff',.72);
+      for(let y=T0+2;y<T0+9;y++)for(let x=cx-HW[y-T0];x<cx+HW[y-T0];x++){if(y===T0+4&&(x+y)%4===0)P(x,y,AC);else if(y===T0+5&&(x+y)%4===2)P(x,y,AC);else if((y-T0)%3===0&&(x+y)%2===0)P(x,y,TP.D)}
+      for(let x=cx-HW[9];x<cx+HW[9];x++)P(x,T0+9,x%2?TP.D:TP.M)}
+    if(ovr){R(cx-4,T0+4,8,6,BT.M);for(let y=T0+4;y<T0+10;y++){P(cx-4,y,BT.L);P(cx+3,y,BT.D)}R(cx-2,T0+6,4,2,BT.D);R(cx-2,T0+6,4,1,mixc(BT.D,'#e0b450',.3));
+      for(let y=T0;y<T0+4;y++){P(cx-5,y,BT.D);P(cx-4,y,BT.M);P(cx+3,y,BT.M);P(cx+4,y,BT.D)}P(cx-4,T0+4,'#f0c95a');P(cx+3,T0+4,'#f0c95a');P(cx-4,T0+3,'#b8902f');P(cx+3,T0+3,'#b8902f')}
+    if(kim){const EM=mixc(CLOTH[o.tc],'#ffffff',.85),ED=CLOTH[o.tc];R(cx-3,T0,6,1,SK.M);R(cx-2,T0+1,4,1,SK.M);R(cx-1,T0+2,2,1,SK.M);
+      for(const[x,y]of[[cx-4,T0],[cx-3,T0+1],[cx-2,T0+2],[cx-1,T0+3],[cx,T0+3],[cx+1,T0+2],[cx+2,T0+1],[cx+3,T0]])P(x,y,ED);
+      for(let y=T0+2;y<T0+6;y++)for(let x=cx-3;x<cx+3;x++)if((x+y)%2)P(x,y,mixc(TP.M,SK.M,.3));
+      for(let x=cx-HW[9];x<cx+HW[9];x++)P(x,T0+9,x%2?EM:ED);for(let x=cx-HW[5];x<cx+HW[5];x+=3)P(x,T0+5,EM)}
+    if(fem&&!dress&&o.tp!==3&&!barong&&!ovr&&!bare){for(const x of[cx-5,cx-4,cx-3])P(x,T0+5,TP.D);for(const x of[cx+2,cx+3,cx+4])P(x,T0+5,TP.D);P(cx-5,T0+3,TP.L)}
+    if(!fem&&!dress&&o.tp!==3&&!barong&&!ovr&&!bare&&o.tp!==9){P(cx-4,T0+6,TP.D);P(cx-3,T0+7,TP.D);P(cx+3,T0+6,TP.D);P(cx+2,T0+7,TP.D)}
+    if(!dress&&!barong&&!ovr&&o.tp!==10&&!kim)R(cx-HW[9],T0+9,HW[9]*2,1,TP.D);
+    if(!dress&&!skirt&&!barong&&!ovr){R(cx-HW[10],T0+10,HW[10]*2,1,BT.DD);R(cx-1,T0+10,3,2,'#e0b450');P(cx,T0+10,'#fff1b8');P(cx+1,T0+11,'#b8902f');
       for(let x=cx-HW[11];x<cx+HW[11];x++)if(x!==cx-1&&x!==cx&&x!==cx+1)P(x,T0+11,BT.M);P(cx-1,T0+11,'#b8902f')}
   }
-  if(back){if(o.tp===3){for(let j=0;j<5;j++){const w=6-Math.floor(j/2);R(cx-w,T0+j,w*2,1,j===0?TP.DD:TP.D)}R(cx-4,T0+1,8,2,TP.M)}
+  if(back){if(bare){for(let j=0;j<2;j++){P(cx-HW[j],T0+j,SK.M);P(cx-HW[j]+1,T0+j,SK.M);P(cx+HW[j]-1,T0+j,SK.D);P(cx+HW[j]-2,T0+j,SK.M)}R(cx-2,T0,4,1,SK.M);if(o.tp===8)digits(cx-4,T0+3,mixc(TP.M,'#ffffff',.72),TP.D)}
+    if(o.tp===10)for(let y=T0+2;y<T0+9;y+=3)for(let x=cx-HW[y-T0];x<cx+HW[y-T0];x+=2)P(x,y,TP.D);
+    if(o.tp===9){R(cx-5,T0,10,1,TP.D);for(let y=T0+2;y<T0+9;y++)P(cx,y,TP.D);R(cx-HW[9],T0+9,HW[9]*2,1,TP.DD)}
+    if(ovr){for(let k=0;k<7;k++){P(cx-4+k,T0+k,BT.M);P(cx+3-k,T0+k,BT.M);P(cx-5+k,T0+k,BT.D)}R(cx-4,T0+7,8,3,BT.M);R(cx-4,T0+7,8,1,BT.L)}
+    if(kim)for(let x=cx-HW[9];x<cx+HW[9];x++)P(x,T0+9,x%2?mixc(CLOTH[o.tc],'#ffffff',.85):CLOTH[o.tc]);
+    if(o.tp===3){for(let j=0;j<5;j++){const w=6-Math.floor(j/2);R(cx-w,T0+j,w*2,1,j===0?TP.DD:TP.D)}R(cx-4,T0+1,8,2,TP.M)}
     if(o.tp===1)R(cx-5,T0,10,2,mixc(TP.M,'#ffffff',.25));if(dress){for(let y=T0+1;y<T0+7;y++)P(cx,y,TP.D);R(cx-2,T0+6,4,2,mixc(TP.M,'#ffffff',.6))}
-    if(!dress&&!skirt&&!barong)R(cx-HW[10],T0+10,HW[10]*2,1,BT.DD);if(barong)for(let y=T0+1;y<T0+11;y+=2)P(cx,y,'#d8ccaa');R(cx-1,T0,2,1,SK.D)}
-  if(side){if(o.tp===3)R(cx-5,T0,5,3,TP.D);if(o.tp===1)R(cx-1,T0,4,2,mixc(TP.M,'#ffffff',.3));if(dress)R(cx-2,T0+6,8,2,mixc(TP.M,'#ffffff',.6));
-    if(!dress&&!skirt&&!barong){R(cx-5,T0+10,10,1,BT.DD);P(cx+3,T0+10,'#e0b450')}if(barong)for(let y=T0+2;y<T0+11;y+=3)P(cx+2,y,'#c9b98e');R(cx+1,T0,3,1,SK.M)}
+    if(!dress&&!skirt&&!barong&&!ovr)R(cx-HW[10],T0+10,HW[10]*2,1,BT.DD);if(barong)for(let y=T0+1;y<T0+11;y+=2)P(cx,y,'#d8ccaa');R(cx-1,T0,2,1,SK.D)}
+  if(side){if(bare){R(cx-1,T0,4,2,SK.M);if(o.tp===8)for(let y=T0+3;y<T0+10;y++)P(cx+3,y,mixc(TP.M,'#ffffff',.72))}
+    if(o.tp===9){R(cx-4,T0,5,2,TP.D);for(let y=T0+1;y<T0+10;y++)P(cx+3,y,TP.DD);P(cx+2,T0+7,TP.D)}
+    if(o.tp===10)for(let y=T0+2;y<T0+9;y+=3)for(let x=cx-5;x<cx+4;x+=2)P(x,y,TP.D);
+    if(ovr){for(let y=T0;y<T0+5;y++)P(cx,y,BT.D);R(cx+1,T0+4,3,6,BT.M);P(cx+1,T0+4,'#f0c95a')}
+    if(kim)for(let x=cx-5;x<cx+4;x++)P(x,T0+9,x%2?mixc(CLOTH[o.tc],'#ffffff',.85):CLOTH[o.tc]);
+    if(o.tp===3)R(cx-5,T0,5,3,TP.D);if(o.tp===1)R(cx-1,T0,4,2,mixc(TP.M,'#ffffff',.3));if(dress)R(cx-2,T0+6,8,2,mixc(TP.M,'#ffffff',.6));
+    if(!dress&&!skirt&&!barong&&!ovr){R(cx-5,T0+10,10,1,BT.DD);P(cx+3,T0+10,'#e0b450')}if(barong)for(let y=T0+2;y<T0+11;y+=3)P(cx+2,y,'#c9b98e');R(cx+1,T0,3,1,SK.M)}
   let lateWave=null;
   /* ================= arms ================= */
-  const slv=dress?2:longSl?9:4;
+  const slv=dress?2:longSl?9:bare?0:kim?5:4;
   const armCol=(x0,x1,y,j,len,isLeft,dk)=>{const sleeve=j<slv,cuff=longSl&&j>=slv-2&&j<slv,T=sleeve?TP:SK;let c={L:T.L,M:T.M,D:T.D};if(dk)c={L:T.M,M:T.D,D:T.DD};
     if(sleeve&&!longSl&&j===slv-1)c={L:T.D,M:T.D,D:T.DD};if(cuff)c={L:TP.D,M:TP.D,D:TP.DD};span(y,x0,x1,c,.34,.66)};
   if(!side){const sh=fem?1:0;
@@ -874,14 +913,20 @@ function renderChar(o,dir,frame,sit,blink){
   const key=(fem?HKEY_F:HKEY_M)[o.hs];
   if(key){const set=(fem?HT_F:HT_M)[key],tpl=hairHi(key,dir,back&&key!=='curly'?strandBack(key,set.u):set[side?'r':back?'u':'d']);
     const col={H:HR.M,L:HR.L,l:HR.LL,D:HR.D,d:HR.DD,R:'#e85d9c',r:'#b8407a',s:mixc(SK.M,HR.D,.45)};
-    tpl.forEach((row,ry)=>{if(o.hat&&ry<8&&!(key==='long'||key==='bob'||key==='wavy'))return;for(let i=0;i<row.length;i++){const ch=row[i];if(ch!=='.'&&col[ch])P(cx-14+i,hTop-8+ry,col[ch])}})}
+    tpl.forEach((row,ry)=>{for(let i=0;i<row.length;i++){const ch=row[i];if(ch!=='.'&&col[ch]){const X=cx-14+i,Y=hTop-8+ry;P(X,Y,col[ch]);if(X>=0&&X<SPW&&Y>=0&&Y<SPH)HM[Y*SPW+X]=1}}})}
   else if(!side){R(cx-4,hTop+1,4,1,SK.L);P(cx-5,hTop+2,SK.L)}
   /* ================= glasses ================= */
-  if(o.gl&&!back){const sun=o.gl===2,F='#2a2430';
+  if((o.gl===1||o.gl===2)&&!back){const sun=o.gl===2,F='#2a2430';
     if(!side){for(const x0 of[cx-8,cx+2]){R(x0,hTop+8,6,1,F);R(x0,hTop+12,6,1,F);R(x0,hTop+9,1,3,F);R(x0+5,hTop+9,1,3,F);
         if(sun){R(x0+1,hTop+9,4,3,'#1f1d24');R(x0+1,hTop+11,4,1,'#3a3f55');P(x0+1,hTop+9,'#8fa0b8');P(x0+2,hTop+9,'#5c6a80')}else P(x0+1,hTop+9,'#ffffff')}
       R(cx-2,hTop+9,4,1,F);R(cx-11,hTop+9,3,1,F);R(cx+8,hTop+9,3,1,F)}
     else{R(cx+3,hTop+8,5,1,F);R(cx+3,hTop+12,5,1,F);R(cx+3,hTop+9,1,3,F);R(cx+7,hTop+9,1,3,F);if(sun){R(cx+4,hTop+9,3,3,'#1f1d24');P(cx+4,hTop+9,'#8fa0b8')}else P(cx+4,hTop+9,'#ffffff');R(cx-2,hTop+9,5,1,F)}}
+  if(o.gl===3&&!back){const F='#a07a2a',FL='#d8b25a';
+    if(!side){for(const x0 of[cx-8,cx+2]){R(x0+1,hTop+8,4,1,FL);R(x0+1,hTop+12,4,1,F);R(x0,hTop+9,1,3,F);R(x0+5,hTop+9,1,3,F);P(x0+1,hTop+9,'#ffffff')}R(cx-2,hTop+9,4,1,F);R(cx-11,hTop+9,3,1,F);R(cx+8,hTop+9,3,1,F)}
+    else{R(cx+4,hTop+8,3,1,FL);R(cx+4,hTop+12,3,1,F);R(cx+3,hTop+9,1,3,F);R(cx+7,hTop+9,1,3,F);P(cx+4,hTop+9,'#ffffff');R(cx-2,hTop+9,5,1,F)}}
+  if(o.gl===4&&!back){const H=['##..##','######','######','.####.','..##..'],LC='#e8456b',LD='#a8284a',heart=(x0,w)=>H.forEach((r,ry)=>{for(let i=0;i<w;i++)if(r[i]==='#')P(x0+i,hTop+8+ry,ry===0||i===0?mixc(LC,'#ffffff',.35):ry>2?LD:LC)});
+    if(!side){heart(cx-8,6);heart(cx+2,6);P(cx-7,hTop+9,'#ffffff');P(cx+3,hTop+9,'#ffffff');R(cx-2,hTop+9,4,1,LD);R(cx-11,hTop+9,3,1,LD);R(cx+8,hTop+9,3,1,LD)}
+    else{heart(cx+3,5);P(cx+4,hTop+9,'#ffffff');R(cx-2,hTop+9,5,1,LD)}}
   /* ================= neckwear ================= */
   if(!back&&!side&&o.nk===1){const pts=[[cx-5,T0],[cx-4,T0+1],[cx-3,T0+2],[cx-2,T0+3],[cx+1,T0+3],[cx+2,T0+2],[cx+3,T0+1],[cx+4,T0]];pts.forEach(([x,y],i)=>P(x,y,i%2?'#b8902f':'#f0c95a'));
     R(cx-1,T0+3,2,3,'#3a9ad9');P(cx-1,T0+3,'#a8e1ff');P(cx,T0+5,'#2370ad')}
@@ -892,20 +937,53 @@ function renderChar(o,dir,frame,sit,blink){
   if(o.nk===4){const bead=(x,y,i)=>P(x,y,i%4===3?'#5aa84a':i%2?'#f2efe2':'#ffffff');
     if(!side&&!back){const pts=[];for(let k=0;k<=14;k++){const t=k/14,x=Math.round(cx-6+t*11),y=Math.round(T0+Math.sin(t*Math.PI)*7);pts.push([x,y])}pts.forEach(([x,y],i)=>{bead(x,y,i);if(i%2)P(x,y+1,'#e8e4d0')});R(cx-1,T0+8,2,2,'#e85d9c');P(cx-1,T0+10,'#b8407a');P(cx,T0+10,'#e85d9c')}
     else if(side){for(let k=0;k<6;k++)bead(cx+1+Math.floor(k/2),T0+k,k)}else for(let x=cx-5;x<cx+5;x++)bead(x,T0,x)}
+  if(o.nk===5&&!back){if(!side){const W='#f4f1ea';for(const[x,y]of[[cx-3,T0],[cx-2,T0+1],[cx+2,T0],[cx+1,T0+1]])P(x,y,W);R(cx-1,T0+1,2,2,HT.D);P(cx-1,T0+1,HT.M);
+      for(let y=T0+3;y<T0+9;y++){const w=y>T0+5?3:2;for(let i=0;i<w;i++)P(cx-(w>2?2:1)+i,y,((y+i)%3===0)?HT.L:HT.M);P(cx,y,HT.D)}P(cx-1,T0+9,HT.D);P(cx,T0+9,HT.D)}
+    else{P(cx+3,T0,'#f4f1ea');for(let y=T0+1;y<T0+8;y++)P(cx+3,y,y%2?HT.M:HT.D)}}
+  if(o.nk===6&&!side&&!back){for(let k=0;k<=14;k++){const t=k/14,x=Math.round(cx-6+t*11),y=Math.round(T0+Math.sin(t*Math.PI)*6);P(x,y,k%3===0?'#7a5a3a':k%2?'#f2e6cc':'#c9a27a')}
+    R(cx-2,T0+7,4,1,'#f6c9a8');R(cx-1,T0+8,2,1,'#f0b088');P(cx-2,T0+7,'#fde4cf');P(cx,T0+9,'#d08a60')}
+  if(o.nk===7&&!back){if(!side){for(let k=0;k<=12;k++){const t=k/12,x=Math.round(cx-5+t*9),y=Math.round(T0+Math.sin(t*Math.PI)*4);P(x,y,k%2?'#e6dfd2':'#fbf8f1')}P(cx-1,T0+4,'#ffffff');P(cx,T0+5,'#d8d0c2')}
+    else for(let k=0;k<4;k++)P(cx+1+k,T0+Math.floor(k/2),k%2?'#e6dfd2':'#fbf8f1')}
   if(fil){const SL=mixc(TP.M,'#ffffff',.55),SD=mixc(TP.M,'#ffffff',.25),sleeve=(x0,dirx)=>{const W=[3,5,6,6,5];W.forEach((w,k)=>{const y=T0-2+k;for(let i=0;i<w;i++){const x=x0+dirx*i;P(x,y,k===0||i===w-1?SD:((x+y)%3===0)?TP.L:SL)}})};
     if(!side){sleeve(cx-HW[2]+2,-1);sleeve(cx+HW[2]-3,1)}else sleeve(cx+1,-1)}
-  /* ================= hats ================= */
-  if(o.hat===1){const dome=[5,7,8,9,10,10,10,11];dome.forEach((w,k)=>{const y=hTop-4+k;for(let x=cx-w;x<cx+w;x++){const t=(x-(cx-w))/(2*w-1);P(x,y,t<.18?HT.L:t>.82?HT.D:HT.M)}});
-    R(cx-1,hTop-5,2,1,HT.D);for(let y=hTop-3;y<hTop+4;y++){P(cx-4,y,HT.D);P(cx+3,y,HT.D)}
-    if(dir==='d'){R(cx-2,hTop,4,2,mixc(HT.M,'#ffffff',.65));R(cx-12,hTop+4,24,1,HT.D);R(cx-11,hTop+5,22,1,HT.DD);R(cx-10,hTop+4,20,1,HT.M);R(cx-9,hTop+6,18,1,SK.D)}
-    else if(side){R(cx+6,hTop+3,10,1,HT.M);R(cx+7,hTop+4,9,1,HT.D)}else{R(cx-3,hTop+3,6,1,SK.D);R(cx-2,hTop+3,4,1,HT.DD)}}
-  if(o.hat===2){const dome=[4,7,8,9,10,10,10,10,11,11];dome.forEach((w,k)=>{const y=hTop-6+k;for(let x=cx-w;x<cx+w;x++){const t=(x-(cx-w))/(2*w-1);P(x,y,k>=6?((x%2)?HT.D:HT.M):(t<.2?HT.L:t>.8?HT.D:HT.M))}});
-    for(let y=hTop-10;y<hTop-6;y++)for(let x=cx-3;x<cx+3;x++)P(x,y,((x+y)%3===0)?'#d9d3c4':'#f8f5ee');P(cx-2,hTop-10,'#ffffff')}
-  if(o.hat===3){for(let k=0;k<8;k++){const y=hTop-8+k,w=k<1?6:8;for(let x=cx-w;x<cx+w;x++){const t=(x-(cx-w))/(2*w-1);P(x,y,t<.2?HT.L:t>.8?HT.D:HT.M)}}
-    R(cx-8,hTop-3,16,2,'#c0392b');R(cx-8,hTop-2,16,1,'#8e2418');if(!back){R(cx+4,hTop-4,3,3,'#e05a48');P(cx+5,hTop-3,'#8e2418')}
-    const bw=side?[16,17,16,13]:[17,18,17,14];bw.forEach((w,k)=>{const y=hTop-1+k;const c=[HT.L,HT.M,HT.D,HT.DD][k];for(let x=cx-w;x<cx+w;x++)P(x,y,c)});if(dir==='d')R(cx-9,hTop+3,18,2,SK.D)}
-  if(o.hat===4){const S1='#d2ab68',S2='#b88e4e',S3='#8a6636';for(let k=0;k<11;k++){const y=hTop-9+k,w=1+Math.round(k*1.65);for(let x=cx-w;x<cx+w;x++){const t=(x-(cx-w))/(2*w-1);let c=((x+k*2)%4===0||(x-k*2+40)%4===0)?S2:S1;if(t<.12)c=mixc(c,'#ffffff',.25);if(t>.85)c=S2;if(k===10)c=S3;P(x,y,c)}}
-    R(cx-1,hTop-10,2,1,S3);P(cx,hTop-11,'#6a4a28');if(dir==='d')R(cx-9,hTop+2,18,1,SK.D)}
+  /* ================= hats: fitted over the head and whatever hair is under them ================= */
+  if(o.hat){const HB={1:4,2:5,3:1,4:2,5:4,6:2,10:5,11:2},hb=HB[o.hat],band=hb!=null?hTop+hb:null;
+    if(band!==null)for(let y=0;y<band;y++)for(let x=0;x<SPW;x++)if(HM[y*SPW+x])G[y][x]=null;
+    const ext=(y0,y1)=>{let L=99,Rr=-1;for(let y=y0;y<=y1;y++)for(let x=0;x<SPW;x++)if(G[y][x]){if(x<L)L=x;if(x>Rr)Rr=x}return Rr<0?[cx-10,cx+9]:[L,Rr]};
+    const shadeFace=(y,x0,x1)=>{for(let x=x0;x<=x1;x++){const c=G[y]&&G[y][x];if(c===SK.M||c===SK.L)P(x,y,SK.D)}};
+    const dome=(y0,y1,L,Rr,pal,tex,flat)=>{const n=y1-y0+1,c=(L+Rr+1)/2,full=(Rr-L+1)/2;for(let k=0;k<n;k++){const t=(k+1)/n,hw=Math.max(1.5,full*((flat||0)+(1-(flat||0))*Math.sqrt(1-(1-t)*(1-t))));
+      const a=Math.round(c-hw),b=Math.round(c+hw)-1;for(let x=a;x<=b;x++){const u=(x-a)/Math.max(1,b-a);let col=u<.2?pal.L:u>.8?pal.D:pal.M;if(k===0&&u>.2&&u<.55)col=pal.LL||pal.L;if(tex)col=tex(x,y0+k,k,u,col,n);P(x,y0+k,col)}}};
+    const brim=(y,hw,col,c0)=>{const c=c0!=null?c0:cx;for(let x=Math.round(c-hw);x<Math.round(c+hw);x++)P(x,y,col)};
+    const[eL,eR]=band!==null?ext(band,band+2):ext(hTop+2,hTop+4),L0=Math.min(eL-1,side?cx-10:cx-11),R0=Math.max(eR+1,cx+10),HWb=Math.min(12,Math.max(cx-L0,R0-cx+1));
+    const ST={LL:'#f2dfa6',L:'#e8cf8a',M:'#d2ab68',D:'#b88e4e',DD:'#8a6636'},weave=(x,y,k,u,col)=>((x+y)%3===0||(x-y+60)%5===0)?ST.D:col;
+    if(o.hat===1){dome(hTop-5,band-1,L0,R0,HT);P(Math.round((L0+R0)/2),hTop-6,HT.D);
+      if(!side)for(let y=hTop-3;y<band;y++){P(cx-4,y,HT.D);P(cx+3,y,HT.D)}else for(let y=hTop-3;y<band;y++)P(cx,y,HT.D);
+      if(dir==='d'){R(cx-2,hTop-1,4,2,mixc(HT.M,'#ffffff',.65));P(cx-2,hTop-1,'#ffffff');brim(band,HWb+1,HT.M);brim(band+1,HWb,HT.D);brim(band,HWb-1,HT.L);shadeFace(band+2,cx-9,cx+8)}
+      else if(side){for(let x=L0;x<=R0;x++)P(x,band,HT.D);for(let x=R0-3;x<=R0+6;x++)P(x,band,x>R0+4?HT.D:HT.M);for(let x=R0-2;x<=R0+5;x++)P(x,band+1,HT.DD);shadeFace(band+1,cx+2,cx+10)}
+      else{brim(band,HWb-1,HT.D);R(cx-2,band-2,4,2,HT.DD);R(cx-1,band-1,2,1,'#e0b450')}}
+    if(o.hat===2){dome(hTop-6,band,L0,R0,HT,(x,y,k,u,col,n)=>k>=n-3?((x%2)?HT.D:(k===n-3?HT.L:HT.M)):((x+y)%3===0?HT.D:col));
+      const pc=side?cx-1:cx;[[2,0],[4,1],[4,2],[2,3]].forEach(([w,k])=>{for(let i=0;i<w;i++){const x=pc-w/2+i;P(x,hTop-10+k,((x+k)%2)?'#e4ddd0':'#fbf8f1')}});if(dir==='d')shadeFace(band+1,cx-9,cx+8)}
+    if(o.hat===3){const cL=side?cx-9:cx-9,cR=side?cx+9:cx+8;dome(hTop-7,band-1,cL,cR,HT);
+      for(let x=cL;x<=cR;x++){P(x,band-3,'#c0392b');P(x,band-2,'#8e2418')}if(!back){const fx=side?cx-6:cx+4;R(fx,band-4,3,3,'#e05a48');P(fx+1,band-3,'#ffd15c')}
+      const c=side?cx:cx;brim(band,HWb+6,HT.L,c);brim(band+1,HWb+7,HT.M,c);brim(band+2,HWb+5,HT.D,c);if(!back){shadeFace(band+3,cx-10,cx+10);shadeFace(band+4,cx-9,cx+9)}}
+    if(o.hat===4){const n=band-(hTop-9)+1;for(let k=0;k<n;k++){const y=hTop-9+k,w=1+Math.round(k*(HWb+6)/(n-1));for(let x=cx-w;x<cx+w;x++){const t=(x-(cx-w))/(2*w-1);let c=((x+k*2)%4===0||(x-k*2+40)%4===0)?ST.D:ST.M;if(t<.12)c=mixc(c,'#ffffff',.25);if(t>.85)c=ST.D;if(k===n-1)c=ST.DD;P(x,y,c)}}
+      R(cx-1,hTop-10,2,1,ST.DD);P(cx,hTop-11,'#6a4a28');if(!back)shadeFace(band+1,cx-9,cx+9)}
+    if(o.hat===5){dome(hTop-4,band-1,L0+1,R0-1,HT,null,.55);for(let x=L0+1;x<=R0-1;x++)P(x,band-1,HT.D);const c=side?cx+1:cx;
+      brim(band,HWb+2,HT.M,c);brim(band+1,HWb+3,HT.D,c);brim(band+2,HWb+3,HT.DD,c);for(let x=Math.round(c-HWb-1);x<c+HWb+1;x+=2)P(x,band,HT.L);if(!back)shadeFace(band+3,cx-9,cx+9)}
+    if(o.hat===6){const off=side?-3:back?-2:2,c=cx+off,W=[5,9,11,12,12,11,9];W.forEach((w,k)=>{const y=hTop-4+k;for(let x=c-w;x<c+w;x++){const u=(x-(c-w))/(2*w-1);P(x,y,k===0||u<.15?HT.L:k>=5||u>.85?HT.D:HT.M)}});
+      P(c,hTop-5,HT.D);P(c,hTop-6,HT.DD);for(let x=L0+1;x<=R0-1;x++)P(x,band+1,HT.DD)}
+    if(o.hat===7){const y0=hTop+2,[bl,br]=ext(y0,y0+2);for(let k=0;k<3;k++)for(let x=bl;x<=br;x++)P(x,y0+k,((x*2+k*3)%7===0)?'#f4f1ea':k===0?HT.L:k===2?HT.D:HT.M);
+      if(side){for(let k=0;k<6;k++){P(bl-1-Math.floor(k/2),y0+1+k,HT.M);P(bl-Math.floor(k/3),y0+2+k,HT.D)}R(bl-2,y0,2,3,HT.D)}
+      else if(back){R(cx-2,y0,4,3,HT.D);P(cx-1,y0+1,HT.L);for(let k=0;k<6;k++){P(cx-2-Math.floor(k/2),y0+3+k,HT.M);P(cx+1+Math.floor(k/2),y0+3+k,HT.M)}}}
+    if(o.hat===8){const yc=hTop+1,[fl,fr]=ext(yc,yc+1),FC=['#f7a8c4','#ffffff','#ffd47a','#c9a6f0'];let i=0;
+      for(let x=fl+1;x<=fr-1;x+=3){const y=yc+((x-fl<3||fr-x<3)?1:0),pc=FC[(i+o.hac)%4];P(x-1,y,pc);P(x+1,y,pc);P(x,y-1,pc);P(x,y+1,mixc(pc,'#000000',.15));P(x,y,'#ffd15c');if(x+2<fr)P(x+2,y,'#4f9a4a');i++}}
+    if(o.hat===9){const B=['LL...LL','LMM.MML','MMDKDMM','LMM.MML','.D...D.','D.....D'],bx=side?cx-9:back?cx-3:cx+3,by=side?hTop-1:back?hTop:hTop-2,C={L:HT.L,M:HT.M,D:HT.D,K:HT.DD};
+      B.forEach((r,ry)=>{for(let i=0;i<r.length;i++)if(C[r[i]])P(bx+i,by+ry,C[r[i]])})}
+    if(o.hat===10){const AC=tone(CLOTH[(o.hac+4)%CLOTH.length]);dome(hTop-6,band,L0-1,R0+1,HT,(x,y,k,u,col,n)=>k===n-2?((x%3)?AC.M:AC.D):k===n-1?HT.D:((x+y)%5===0)?HT.D:((x-y+60)%7===0)?HT.L:col);
+      const kx=side?L0-2:back?cx-6:R0-2,ky=hTop-6;[[1,2],[0,4],[0,4],[1,2]].forEach(([d,w],k)=>{for(let i=0;i<w;i++)P(kx+d+i,ky+k,k===0||i===0?HT.L:k===3?HT.D:HT.M)});if(dir==='d')shadeFace(band+1,cx-9,cx+8)}
+    if(o.hat===11){dome(hTop-6,band-1,cx-8,cx+7,ST,weave);for(let x=cx-8;x<=cx+7;x++){P(x,band-2,HT.M);P(x,band-1,HT.D)}
+      brim(band,HWb+4,ST.L);brim(band+1,HWb+5,ST.M);brim(band+2,HWb+4,ST.D);for(const y of[band,band+1])for(let x=0;x<SPW;x++)if(G[y][x]&&(x+y)%3===0&&Math.abs(x-cx)>8)P(x,y,ST.D);
+      for(const x of[cx-HWb-5,cx+HWb+4])P(x,band+2,ST.DD);if(!back){shadeFace(band+3,cx-10,cx+10);shadeFace(band+4,cx-9,cx+9)}}}
   if(lateWave)lateWave();
   /* ================= selective outline ================= */
   const out=G.map(r=>r.slice());
@@ -3551,7 +3629,11 @@ OCC.m.push({occ:1,always:1,cv:occPaint(PB.x*32-4,PB.y*32-48,72,80,(g,fr)=>pbArt(
 const PREM=[{id:'barong',key:'tp',v:5,n:'Barong Tagalog',e:'👔',p:350,d:'Sheer piña-style shirt with hand embroidery. Worn untucked.'},
   {id:'filipiniana',key:'tp',v:6,n:'Filipiniana',e:'👗',p:350,d:'Elegant dress with butterfly sleeves. Takes your top colour.'},
   {id:'salakot',key:'hat',v:4,n:'Salakot',e:'👒',p:150,d:'Wide woven farmer’s hat. Perfect for the farm and the beach.'},
-  {id:'sampaguita',key:'nk',v:4,n:'Sampaguita garland',e:'🌼',p:120,d:'A fresh garland of the national flower.'}];
+  {id:'sampaguita',key:'nk',v:4,n:'Sampaguita garland',e:'🌼',p:120,d:'A fresh garland of the national flower.'},
+  {id:'kimona',key:'tp',v:12,n:'Kimona',e:'👚',p:300,d:'Sheer Visayan blouse with embroidered hem. Lovely with a malong.'},
+  {id:'malong',key:'bt',v:5,n:'Malong',e:'🧣',p:250,d:'Hand-woven tube skirt with bright Mindanao bands. Takes your bottoms colour.'},
+  {id:'putong',key:'hat',v:10,n:'Putong',e:'🧕',p:180,d:'A wrapped cloth headdress tied with a side knot. Takes your hat colour.'},
+  {id:'bakya',key:'ss',v:4,n:'Bakya',e:'🩴',p:150,d:'Carved wooden clogs with a painted strap. Clack, clack!'}];
 const premOwned=id=>{try{return entered&&myId&&(wal().own||[]).includes(id)}catch(e){return false}};
 function premLocked(key,i){const it=PREM.find(q=>q.key===key&&q.v===i);return!!it&&!premOwned(it.id)}
 NPCS.push({k:'mtailor',sc:'m',name:'Aling Ester',x:18.5*T,y:15*T-2,talk:[18.5*T,16*T+8],o:{sk:1,g:1,b:1,ht:1,hs:2,hc:0,tp:6,tc:5,bt:2,bc:2,sh:0,gl:1,nk:4,hat:0,hac:0}});
@@ -7908,7 +7990,7 @@ function nearShop(r){return me.scene==='o'&&Math.hypot(me.x-SHOP.x,me.y-SHOP.y)<
 let dressOpen=false;
 function openDressing(){
   if(!entered||dressOpen)return;dressOpen=true;keys.clear();jv={x:0,y:0};hideChat();
-  let draft={...outfit},view={...draft},dir=0,walk=false,tab='body',raf=0;
+  let draft={...(cleanOutfit(outfit)||outfit)},view={...draft},dir=0,walk=false,tab='body',raf=0;
   const mc=h('canvas',{width:180,height:250,className:'mirror-cv','aria-label':'Mirror preview of your character'});
   const mg=mc.getContext('2d');
   function drawMirror(t){mg.imageSmoothingEnabled=false;const W=180,H=250;
@@ -7933,15 +8015,16 @@ function openDressing(){
     if(tab==='body')kids=[group('Body type',chips('g',OPT.g)),group('Skin tone',swatches('sk',SKINS,'Skin tone')),group('Build',chips('b',OPT.b)),group('Height',chips('ht',OPT.ht))];
     if(tab==='hair')kids=[group('Hairstyle',chips('hs',draft.g?HAIR_F:HAIR_M)),group('Hair colour',swatches('hc',HAIRC,'Hair colour'))];
     if(tab==='top')kids=[group('Top',chips('tp',OPT.tp)),group('Top colour',swatches('tc',CLOTH,'Top colour'))];
-    if(tab==='bottom')kids=(draft.tp===4||draft.tp===6)?[h('p',{className:'note-small',text:'You are wearing a dress, so pants and skirts are hidden. Pick a different top to choose bottoms.'}),group('Shoes',swatches('sh',SHOEC,'Shoe colour'))]
-      :[group('Bottoms',chips('bt',OPT.bt)),group('Bottoms colour',swatches('bc',BOTC,'Bottoms colour')),group('Shoes',swatches('sh',SHOEC,'Shoe colour'))];
+    {const shoes=[group('Footwear',chips('ss',OPT.ss)),group('Footwear colour',swatches('sh',SHOEC,'Shoe colour'))];
+    if(tab==='bottom')kids=(draft.tp===4||draft.tp===6)?[h('p',{className:'note-small',text:'You are wearing a dress, so pants and skirts are hidden. Pick a different top to choose bottoms.'}),...shoes]
+      :[group('Bottoms',chips('bt',OPT.bt)),group(draft.tp===11?'Overalls and bottoms colour':'Bottoms colour',swatches('bc',BOTC,'Bottoms colour')),...shoes]}
     if(tab==='extras')kids=[group('Headwear (optional)',chips('hat',OPT.hat)),group('Eyewear',chips('gl',OPT.gl)),group('Neckwear',chips('nk',OPT.nk)),group('Hat and scarf colour',swatches('hac',CLOTH,'Accessory colour'))];
     panel.replaceChildren(...kids)}
   const turn=d=>{dir=[0,1,3,2][([0,1,3,2].indexOf(dir)+d+4)%4]};
   const wrap=h('div',{className:'wrap dresswrap',on:{click:e=>{if(e.target===wrap)close()}}});
   function close(){cancelAnimationFrame(raf);wrap.remove();dressOpen=false;keys.clear()}
   wrap._close=close;
-  const save=()=>{sfx('sparkle');outfit=cleanOutfit(draft);ls.set('plaza.outfit',outfit);if(COLORS.includes(CLOTH[outfit.tc])){color=CLOTH[outfit.tc];ls.set('plaza.color',color)}lastKey='';close();toast('Looking good!','Everyone in town now sees your new outfit.')};
+  const save=()=>{sfx('sparkle');for(const k in draft)if(premLocked(k,draft[k]))draft[k]=0;outfit=cleanOutfit(draft);ls.set('plaza.outfit',outfit);if(COLORS.includes(CLOTH[outfit.tc])){color=CLOTH[outfit.tc];ls.set('plaza.color',color)}lastKey='';close();toast('Looking good!','Everyone in town now sees your new outfit.')};
   wrap.append(h('section',{className:'dress panel',role:'dialog','aria-modal':'true','aria-labelledby':'dressTitle'},
     h('div',{className:'dhead'},h('div',{},h('h2',{id:'dressTitle',text:'Dressing Room'}),h('p',{className:'sub',text:'Try things on. The mirror shows your look before you wear it.'})),h('button',{type:'button',className:'x',text:'Close',on:{click:close}})),
     h('div',{className:'dgrid'},
@@ -7951,7 +8034,7 @@ function openDressing(){
         h('button',{type:'button',className:'btn ghost sm','aria-label':'Turn right',text:'▶',on:{click:()=>turn(1)}})),
         ),
       h('div',{className:'opts'},tabRow,panel)),
-    h('div',{className:'dfoot'},h('button',{type:'button',className:'btn ghost surp','aria-label':'Surprise me with a random outfit',on:{click:()=>{for(const k in OKEYS)draft[k]=Math.floor(Math.random()*OKEYS[k]);if(Math.random()<.6)draft.hat=0;if(Math.random()<.6)draft.gl=0;if(Math.random()<.5)draft.nk=0;draft.b=Math.random()<.7?1:draft.b;renderPanel()}}},'🎲',h('span',{className:'lbl',text:' Random'})),h('button',{type:'button',className:'btn ghost',text:'Cancel',on:{click:close}}),h('button',{type:'button',className:'btn',text:'Wear this look',on:{click:save}}))));
+    h('div',{className:'dfoot'},h('button',{type:'button',className:'btn ghost surp','aria-label':'Surprise me with a random outfit',on:{click:()=>{for(const k in OKEYS){draft[k]=Math.floor(Math.random()*OKEYS[k]);if(premLocked(k,draft[k]))draft[k]=0}if(Math.random()<.6)draft.hat=0;if(Math.random()<.6)draft.gl=0;if(Math.random()<.5)draft.nk=0;draft.b=Math.random()<.7?1:draft.b;renderPanel()}}},'🎲',h('span',{className:'lbl',text:' Random'})),h('button',{type:'button',className:'btn ghost',text:'Cancel',on:{click:close}}),h('button',{type:'button',className:'btn',text:'Wear this look',on:{click:save}}))));
   renderPanel();document.body.append(wrap);setTimeout(()=>tabRow.querySelector('.tab').focus(),40);
 }
 
