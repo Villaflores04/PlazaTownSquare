@@ -12,7 +12,7 @@ python3 - <<'P'
 import re, os
 s=open('index.html').read();js=open('src/game.js').read();net=open('src/net-cloudflare.js').read()
 import glob
-RF=['src/realms.js','src/realms_art.js','src/realms_maps.js']
+RF=['src/realms.js','src/realms_art.js','src/realms_story.js','src/realms_maps.js']
 add=''.join('\n'+open(f).read()+'\n' for f in RF if os.path.exists(f))
 MK='/* ---------- registry, lands and crops (shared data) ---------- */'
 assert js.count(MK)==1

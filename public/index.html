@@ -7844,7 +7844,7 @@ setInterval(()=>{const now=performance.now(),here=sceneKey(me.scene);SC_USED[her
    You can only change level on stairs; ledges let you hop down. Water or light flowing
    over an edge becomes a waterfall automatically.
    ===================================================================== */
-const RM={},RM_IDS=new Set(),RM_NAME={},RM_PARENT={},RM_WET=new Set(),RM_READY={},RMX={hop:null,seen:ls.get('plaza.rmseen',{})};
+const RM={},RM_IDS=new Set(),RM_NAME={},RM_PARENT={},RM_WET=new Set(),RM_READY={},RMX={hop:null,glide:null,fly:0,fx:[],seen:ls.get('plaza.rmseen',{})};
 const K_GROUND=0,K_PATH=1,K_LIQ=2,K_PLAZA=3,K_G2=4,K_BRIDGE=5,K_WALL=8,K_VOID=9;
 SOLID.add(40);SOLID.add(42);
 /* ---------- building the map from its description ---------- */
@@ -7976,10 +7976,12 @@ function rmAcc(t,n){const x=n.x,y=n.y-25;switch(n.acc){
 function rmDefine(R){const id=R.id;R.seed=R.seed||[...id].reduce((a,c)=>(a*31+c.charCodeAt(0))%9973,17);
   const s=scene(id,R.w,R.h,26,R.bg||'#000');SC[id]=s;R.s=s;RM[id]=R;RM_IDS.add(id);RM_NAME[id]=R.name;RM_PARENT[id]=R.parent;if(R.wet)RM_WET.add(id);
   rmBuild(R);R.spotObjs=(R.spots||[]).map(([x,y,it],i)=>({id:id+'_s'+i,x,y,it}));
-  for(const n of R.npcs||[]){const N={k:n.k,sc:id,name:n.name,x:n.x*T,y:n.y*T,talk:[n.x*T,(n.y+1.2)*T],o:n.o,rm:1,acc:n.acc,finC:n.finC,lines:n.lines,sell:n.sell,fn:n.fn};NPCS.push(N)}
+  for(const n of R.npcs||[])if(n.board||n.shop){}
+  for(const n of R.npcs||[]){const N=Object.assign({},n,{sc:id,x:n.x*T,y:n.y*T,talk:[n.x*T,(n.y+1.2)*T],rm:1});NPCS.push(N)}
+  if(typeof rmPzInit==='function')rmPzInit(R);
   const TH=RM_THEME[R.realm];
   MSC[id]={paint:()=>rmPaint(R),ready:()=>!!RM_READY[id],indoor:TH.outdoor?0:1,ride:1,
-    ents:t=>rmEnts(R,t),live:(t,cx,cy,vw,vh)=>rmLive(R,t,cx,cy,vw,vh),air:(t,cx,cy,vw,vh)=>{if(TH.air)TH.air(R,t,cx,cy,vw,vh)},
+    ents:t=>rmEnts(R,t),live:(t,cx,cy,vw,vh)=>rmLive(R,t,cx,cy,vw,vh),air:(t,cx,cy,vw,vh)=>{if(TH.air)TH.air(R,t,cx,cy,vw,vh);rmFxDraw(t)},
     glow:(t,cx,cy,vw,vh)=>rmGlow(R,t,cx,cy,vw,vh),lamps:TH.outdoor?R.lampObjs||[]:[],
     signs:(sign,S)=>{for(const[x,y,tx]of R.signs||[])sign(x*T,y*T,tx);for(const n of NPCS)if(n.sc===id)tag(...S(n.x,n.y-36),n.name,false,TH.tagC||'rgba(40,40,90,.9)')},
     lights:()=>{},target:()=>rmTarget(R),edge:(vx,vy)=>rmEdge(R,vx,vy)};
@@ -7991,12 +7993,13 @@ function rmEnts(R,t){const L=[];if(R.wayObj)L.push({way:R.wayObj,y:R.wayObj.y});
   for(const e of R.anim||[])L.push({mdraw:()=>e.draw(t),y:e.y});
   for(const o of R.spotObjs||[])if(isleReady(o))L.push({mdraw:()=>rmDrawSpot(t,o,R),y:o.y*T});
   for(const r of RM_RELICS)if(r.sc===R.id&&!rmHasRelic(r))L.push({mdraw:()=>rmDrawRelic(t,r),y:r.y*T});
-  for(const n of NPCS)if(n.sc===R.id){L.push({npc:n,y:n.y});if(n.acc)L.push({mdraw:()=>rmAcc(t,n),y:n.y+.05})}
+  for(const n of NPCS)if(n.sc===R.id&&(!n.show||n.show())){L.push({npc:n,y:n.y});if(n.acc)L.push({mdraw:()=>rmAcc(t,n),y:n.y+.05})}
+  L.push(...rmPzEnts(t,R),...rmShadowEnts(t,R));for(const a of R.acts||[])if(a.draw&&(!a.ok||a.ok()))L.push({mdraw:()=>a.draw(t,a),y:a.y*T+(a.dy||0)});
   return L}
 function rmDrawSpot(t,o,R){const x=o.x*T,y=o.y*T,b=Math.sin(t/420+o.x)*.7,c=RM_THEME[R.realm].spotC||'255,255,255';ctx.fillStyle='rgba(0,0,0,.28)';ctx.beginPath();ctx.ellipse(x,y+1,4,1.4,0,0,6.283);ctx.fill();
   const it=ITEMS[o.it];ctx.font='8px sans-serif';ctx.textAlign='center';ctx.fillText(it?it.e:'✦',x,y-1+b);ctx.textAlign='left';
   const a=.35+.3*Math.sin(t/300+o.y);ctx.fillStyle=`rgba(${c},${a.toFixed(2)})`;ctx.fillRect(x-.5,y-11+b,1,3);ctx.fillRect(x-1.5,y-10+b,3,1)}
-function rmTarget(R){for(const o of R.spotObjs||[]){if(!isleReady(o))continue;if(Math.hypot(me.x-o.x*T,me.y-o.y*T)<16)return{kind:'isle',spot:o,label:'Gather'}}
+function rmTarget(R){{const pt=rmPzTarget(R);if(pt)return pt}for(const o of R.spotObjs||[]){if(!isleReady(o))continue;if(Math.hypot(me.x-o.x*T,me.y-o.y*T)<16)return{kind:'isle',spot:o,label:'Gather'}}
   for(const r of RM_RELICS)if(r.sc===R.id&&!rmHasRelic(r)&&Math.hypot(me.x-r.x*T,me.y-r.y*T)<18)return{kind:'rm',label:'Pick up',fn:()=>rmTakeRelic(r)};
   for(const a of R.acts||[])if(Math.hypot(me.x-a.x*T,me.y-a.y*T)<(a.r||22)&&(!a.ok||a.ok()))return{kind:'rm',label:typeof a.label==='function'?a.label():a.label,fn:a.fn};
   return null}
@@ -8006,6 +8009,8 @@ function rmEdge(R,vx,vy){if(RMX.hop)return 1;
     if(ok){rmGo(ex.to,ex.at,ex.d);return 1}}return 0}
 function rmGo(id,at,d){const R=RM[id];goScene(id,at[0]*T,at[1]*T,d==null?0:d);if(R&&!RMX.seen[id]){RMX.seen[id]=1;ls.set('plaza.rmseen',RMX.seen);addLog('Plaza',R.hello||('You arrive at '+R.name+'.'),true,true)}}
 function rmLive(R,t,cx,cy,vw,vh){const TH=RM_THEME[R.realm];
+  if(R.pzW!==wal()){R.pzW=wal();rmApplyPZ(R)}
+  if(RMX.glide&&me.scene===R.id){const G=RMX.glide,k=Math.min(1,(performance.now()-G.t0)/900);me.x=G.x0+(G.x1-G.x0)*k;me.y=G.y0+(G.y1-G.y0)*k;if(k>=1){RMX.glide=null;RMX.fly=0;lastKey=''}}
   if(RMX.hop&&me.scene===R.id){const k=Math.min(1,(performance.now()-RMX.hop.t0)/260);me.x=RMX.hop.x;me.y=RMX.hop.y0+(RMX.hop.y1-RMX.hop.y0)*k;if(k>=1){RMX.hop=null;lastKey=''}}
   if(TH.live)TH.live(R,t,cx,cy,vw,vh);if(R.liveFx)R.liveFx(t,cx,cy,vw,vh);rmSafety(R);
   /* liquid shimmer and falls */
@@ -8015,7 +8020,7 @@ function rmLive(R,t,cx,cy,vw,vh){const TH=RM_THEME[R.realm];
 function rmSafety(R){if(me.scene!==R.id||!entered)return;
   if(R.wet&&me.mount!=='magindara'){if(hasStone('magindara')){if(LGOUT)LGOUT=null;mountLegend('magindara',true);if(me.mount==='magindara'){toast('🦎 Your Axolotl swims to you','Its glow lets you breathe under the sea.');return}}
     goScene('c',(PIER.x0+PIER.x1+1)/2*T,(PIER.y1-.4)*T,3);toast('Splash!','You cannot breathe under the sea without the Abyssal Axolotl. A bangka pulled you back to the pier.');return}
-  if(!skyborne()&&!RMX.hop&&blocked(R.s,me.x,me.y)){const[x,y]=safeSpot(R.s,me.x,me.y);me.x=x;me.y=y}}
+  if(!skyborne()&&!RMX.hop&&!RMX.glide&&blocked(R.s,me.x,me.y)){const[x,y]=safeSpot(R.s,me.x,me.y);me.x=x;me.y=y}}
 /* darkness with pools of light for night realms; warm lamp glows for all */
 let RMDK=null;
 function rmGlow(R,t,cx,cy,vw,vh){const TH=RM_THEME[R.realm],ts=t/1000;ctx.globalCompositeOperation='lighter';
@@ -8258,7 +8263,8 @@ function rmBirNew(){if(RXS.bir)return;RXS.bir=1;
     for(let k=0;k<24;k++){const a=k/24*6.283;P(112+Math.cos(a)*94,82+Math.sin(a)*33,8,3,'#8a5a20')}for(const x of[94,130]){H.ell(x,76,13,16,RMO);H.ell(x,76,12,15,'#ffe8a0');P(x-4,67,4,4,'#ffffff')}})}
 
 /* ---------- props per realm ---------- */
-RM_PROPS.common={palm:v=>{beachSprites();return{img:()=>PALMS[v%PALMS.length],w:40,h:60,ox:-12,by:1,foot:[0,0,0,0]}}};
+const RM_TABLET=rmCv(28,36,(H,P)=>{P(2,30,24,5,RMO);P(3,31,22,3,'#6a6478');H.box(5,4,18,27,['#c8c4d8','#9a96b0','#6a6684']);P(5,2,18,4,RMO);P(6,3,16,2,'#d8d4e8');for(let y=9;y<27;y+=4)P(8,y,12,1,'#5a5670');P(8,7,6,1,'#5a5670')});
+RM_PROPS.common={tablet:{img:RM_TABLET,w:14,h:18,ox:1,by:1,foot:[0,0,0,0]},palm:v=>{beachSprites();return{img:()=>PALMS[v%PALMS.length],w:40,h:60,ox:-12,by:1,foot:[0,0,0,0]}}};
 RM_PROPS.moon={
   house:v=>({img:()=>MOON_SP.house[v%3],w:64,h:62,by:4,foot:[0,2,3,3],light:[[16,46,22,'200,230,255',.35],[48,46,22,'200,230,255',.35]],hole:[[32,40,46,.7]]}),
   palace:{img:()=>MOON_SP.palace,w:144,h:120,by:7,foot:[0,4,8,6],light:[[72,60,70,'230,236,255',.3]],hole:[[72,70,120,.85]]},
@@ -8417,10 +8423,154 @@ RM_THEME.bir={outdoor:1,dark:0,by:'🐓 Sarimanok',tagC:'rgba(150,40,40,.9)',spo
 
 
 /* =====================================================================
+   POWERS (Mutya), FIELD PUZZLES and REALM STORIES
+   Powers are used with the A button when you face something they work on.
+   Puzzle progress is saved per player, so every player solves their own copy.
+   ===================================================================== */
+const POW={mind:['Basa-isip','🧠',0,'Read the thoughts of people and animals.'],grow:['Tubo','🌱',2,'Grow a sprout into a vine you can climb.'],grab:['Hila','🪝',1,'Pull something far away toward you.'],
+  gust:['Ihip','🌬️',1,'Blow away leaves, sand and cloud.'],float:['Lutang','🪶',2,'Float across a gap from a wind spot.'],rain:['Ulan','💧',2,'Call rain: put out fires and fill dry basins.'],dig:['Hukay','⛏️',1,'Dig up what is buried in soft ground.'],
+  push:['Tulak','🪨',1,'Push a crate from a distance.'],pound:['Bayo','🔨',2,'Hammer a tall pillar into the ground.'],blaze:['Sindi','🔥',2,'Light torches, burn thorns and melt ice.'],frost:['Lamig','❄️',2,'Freeze a puddle into an ice step.'],reveal:['Silip','👁️',3,'Reveal hidden bridges.']};
+const hasPow=k=>k==='mind'||(isAdmin&&!window.__strictPow)||!!((wal().pow||{})[k]);
+function givePow(k){const w=wal();w.pow=w.pow||{};if(w.pow[k])return;w.pow[k]=1;saveW();try{sfx('ann')}catch(e){}const P=POW[k];toast(`${P[1]} New power: ${P[0]}`,P[3]+' Face the right thing and press A.')}
+const DIWA={v:10};const diwaMax=()=>10+2*Object.keys(wal().charm||{}).length;
+function diwaUI(){let el=document.getElementById('diwa');const show=entered&&RM_IDS.has(me.scene);if(!el){el=document.createElement('div');el.id='diwa';el.style.cssText='position:fixed;right:16px;bottom:150px;width:92px;height:9px;border-radius:6px;background:rgba(20,20,40,.55);box-shadow:0 0 0 2px rgba(255,255,255,.7);z-index:5;pointer-events:none;overflow:hidden';el.innerHTML='<i style="display:block;height:100%;background:linear-gradient(90deg,#7ad8ff,#c8a0ff);width:100%"></i>';document.body.appendChild(el)}
+  el.style.display=show?'block':'none';el.firstChild.style.width=(100*DIWA.v/diwaMax()).toFixed(0)+'%';el.title='Diwa '+DIWA.v+'/'+diwaMax()}
+setInterval(()=>{try{if(DIWA.v<diwaMax())DIWA.v=Math.min(diwaMax(),DIWA.v+1);diwaUI()}catch(e){}},1500);
+function usePow(k){const c=POW[k][2];if(DIWA.v<c){toast('Not enough Diwa','Your Diwa comes back by itself in a few seconds.');return false}DIWA.v-=c;diwaUI();return true}
+
+/* ---------- puzzle pieces ---------- */
+const PZ_POW={vine:'grow',puddle:'frost',leaves:'gust',sand:'gust',cloud:'gust',fire:'rain',basin:'rain',mound:'dig',crate:'push',pillar:'pound',thorn:'blaze',torch:'blaze',iceblock:'blaze',hidden:'reveal',wind:'float',grab:'grab'};
+const PZ_VERB={vine:'Grow',puddle:'Freeze',leaves:'Blow',sand:'Blow',cloud:'Blow',fire:'Rain',basin:'Rain',mound:'Dig',crate:'Push',pillar:'Pound',thorn:'Burn',torch:'Light',iceblock:'Melt',hidden:'Reveal',wind:'Float',grab:'Pull'};
+const pzKey=(R,p)=>R.id+':'+p.id;
+const pzGet=(R,p)=>((wal().pz||{})[pzKey(R,p)]);
+function pzSet(R,p,v){const w=wal();w.pz=w.pz||{};w.pz[pzKey(R,p)]=v;saveW()}
+function rmPzInit(R){R.pzs=(R.pz||[]).map((a,i)=>{const t=a[0],p={t,id:t+i};
+  if(t==='gate'){Object.assign(p,{g:a[1],x0:a[2],y0:a[3],x1:a[4],y1:a[5],need:a[6]||null,look:a[7]||'bars'});p.x=(p.x0+p.x1+1)/2;p.y=p.y1+1}
+  else if(t==='basin'||t==='hidden'){Object.assign(p,{x0:a[1],y0:a[2],x1:a[3],y1:a[4],h:a[5]||0});p.x=(p.x0+p.x1+1)/2;p.y=(p.y0+p.y1+1)/2}
+  else if(t==='wind')Object.assign(p,{x:a[1],y:a[2],tx:a[3],ty:a[4]});
+  else if(t==='plate'||t==='torch')Object.assign(p,{x:a[1],y:a[2],g:a[3]});
+  else if(t==='grab'||t==='mound')Object.assign(p,{x:a[1],y:a[2],fn:a[3],e:a[4]||'✨'});
+  else Object.assign(p,{x:a[1],y:a[2]});return p});
+  const s=R.s;R.b_map=s.map.slice();R.b_HG=R.HG.slice();R.b_ST=R.STLO.slice();R.b_FACE=R.FACE.slice()}
+function rmGateOpen(R,g){const P=R.pzs.filter(p=>p.g===g.g);const plates=P.filter(p=>p.t==='plate'),torches=P.filter(p=>p.t==='torch');
+  if(plates.length&&!plates.every(pl=>R.pzs.some(c=>c.t==='crate'&&rmCratePos(R,c).join()===[pl.x,pl.y].join())))return false;
+  if(torches.length&&!torches.every(tc=>pzGet(R,tc)))return false;if(g.need&&!g.need())return false;return true}
+function rmCratePos(R,c){const v=pzGet(R,c);return v?v.split(',').map(Number):[c.x,c.y]}
+function rmClimb(R,x0,y){const W=R.w;const col=x=>{const yy=y-1;if(x<0||x>=W||!R.FACE[yy*W+x])return;let top=yy;while(top>0&&R.FACE[top*W+x])top--;const hi=R.HG[top*W+x],lo=R.HG[y*W+x];
+  for(let q=top+1;q<=y-1;q++){const i=q*W+x;R.FACE[i]=0;R.STLO[i]=lo;R.HG[i]=hi;R.s.map[i]=1}};
+  if(!R.FACE[(y-1)*W+x0])return;col(x0);const w=R.HG[y*W+x0];for(const nx of[x0+1,x0-1])if(R.FACE[(y-1)*W+nx]&&R.HG[y*W+nx]===w&&!SOLID.has(R.b_map[y*W+nx]))col(nx)}
+function rmApplyPZ(R){if(!R.pzs)return;const s=R.s,W=R.w;s.map.set(R.b_map);R.HG.set(R.b_HG);R.STLO.set(R.b_ST);R.FACE.set(R.b_FACE);
+  const solid=(x,y)=>{if(x>=0&&y>=0&&x<W&&y<R.h)s.map[y*W+x]=26};
+  for(const p of R.pzs){const ok=pzGet(R,p);
+    if(p.t==='vine'||p.t==='puddle'){if(ok)rmClimb(R,p.x,p.y)}
+    else if(['leaves','sand','cloud','fire','thorn','iceblock','pillar'].includes(p.t)){if(!ok)solid(p.x,p.y)}
+    else if(p.t==='crate'){const[x,y]=rmCratePos(R,p);solid(x,y)}
+    else if(p.t==='torch')solid(p.x,p.y);
+    else if(p.t==='basin'){for(let y=p.y0;y<=p.y1;y++)for(let x=p.x0;x<=p.x1;x++){if(ok){s.map[y*W+x]=1;R.FACE[y*W+x]=0}else solid(x,y)}}
+    else if(p.t==='hidden'){if(ok)for(let y=p.y0;y<=p.y1;y++)for(let x=p.x0;x<=p.x1;x++){const i=y*W+x;s.map[i]=1;R.FACE[i]=0;R.HG[i]=p.h;R.STLO[i]=-1}}}
+  for(const g of R.pzs)if(g.t==='gate'){g.open=rmGateOpen(R,g);if(!g.open)for(let y=g.y0;y<=g.y1;y++)for(let x=g.x0;x<=g.x1;x++)solid(x,y)}}
+/* the thing in front of you that a power works on */
+function rmPzTarget(R){if(!R.pzs)return null;const dx=[0,-1,1,0][me.d],dy=[1,0,0,-1][me.d];let best=null,bd=99;
+  for(const p of R.pzs){const pw=PZ_POW[p.t];if(!pw)continue;if(p.t!=='crate'&&p.t!=='wind'&&pzGet(R,p))continue;if(p.t==='hidden'&&pzGet(R,p))continue;
+    const px=(p.x0!=null?p.x:p.x+.5)*T,py=(p.y0!=null?p.y:p.y+.5)*T;let vx=px-me.x,vy=py-(me.y-4),d=Math.hypot(vx,vy);
+    if(p.t==='hidden'||p.t==='basin'){const cx=Math.max(p.x0*T,Math.min((p.x1+1)*T,me.x)),cy=Math.max(p.y0*T,Math.min((p.y1+1)*T,me.y-4));vx=cx-me.x;vy=cy-(me.y-4);d=Math.hypot(vx,vy)}
+    const range=p.t==='grab'?5*T:p.t==='wind'?.9*T:p.t==='crate'?2.6*T:(p.t==='hidden'||p.t==='basin')?2.2*T:2*T;if(d>range)continue;
+    if(p.t!=='wind'&&d>6&&(vx*dx+vy*dy)/d<.55)continue;if(d<bd){bd=d;best=p}}
+  if(!best)return null;const pw=PZ_POW[best.t],P=POW[pw];
+  if(best.st!=null&&stStep(R.realm)<best.st)return{kind:'rm',label:'❔ Not yet',fn:()=>toast('Not yet','Something tells you to follow the story a little further first.')};
+  if(!hasPow(pw))return{kind:'rm',label:'❔ '+({vine:'Sprout',puddle:'Puddle',leaves:'Leaves',sand:'Sand',cloud:'Cloud drift',fire:'Fire',basin:'Dry basin',mound:'Soft ground',crate:'Crate',pillar:'Pillar',thorn:'Thorns',torch:'Torch',iceblock:'Ice',hidden:'Strange air',wind:'Wind spot',grab:'Out of reach'}[best.t]),fn:()=>toast('A power could help here','Something about this place needs a power you do not have yet. Keep following the story.')};
+  return{kind:'rm',label:P[1]+' '+PZ_VERB[best.t],fn:()=>rmPzUse(R,best)}}
+function rmPzUse(R,p){const pw=PZ_POW[p.t];if(!usePow(pw))return;const fxAt=(x,y,c)=>{RMX.fx.push({x,y,c,t0:performance.now()})};
+  if(p.t==='crate'){const dx=[0,-1,1,0][me.d],dy=[1,0,0,-1][me.d],[x,y]=rmCratePos(R,p),nx=x+dx,ny=y+dy,W=R.w,i=ny*W+nx;
+    const free=nx>=0&&ny>=0&&nx<W&&ny<R.h&&(R.b_map[i]===0||R.b_map[i]===1)&&R.s.map[i]!==26&&!R.FACE[i]&&R.STLO[i]<0&&R.HG[i]===R.HG[y*W+x];
+    if(!free){toast('It won’t budge','Something is in the way on the other side.');DIWA.v+=POW.push[2];return}
+    pzSet(R,p,nx+','+ny);fxAt(nx*T+8,ny*T+8,'200,190,170');try{sfx('step')}catch(e){}rmApplyPZ(R);
+    for(const g of R.pzs)if(g.t==='gate'&&g.open&&!g.wasOpen){g.wasOpen=1;toast('🚪 Something opened','You hear stone grinding somewhere nearby.');if(R.onOpen)R.onOpen(g)}return}
+  if(p.t==='wind'){RMX.glide={t0:performance.now(),x0:me.x,y0:me.y,x1:p.tx*T+8,y1:p.ty*T+12};RMX.fly=1;fxAt(me.x,me.y,'255,255,255');return}
+  pzSet(R,p,1);const C={vine:'120,220,90',puddle:'190,240,255',leaves:'150,220,120',sand:'240,220,170',cloud:'255,255,255',fire:'140,200,255',basin:'120,200,255',mound:'200,160,110',pillar:'230,220,200',thorn:'255,140,60',torch:'255,180,80',iceblock:'255,170,90',hidden:'220,200,255',grab:'255,230,140'}[p.t]||'255,255,255';
+  fxAt((p.x0!=null?p.x:p.x+.5)*T,(p.y0!=null?p.y:p.y+.5)*T,C);try{sfx('ann')}catch(e){}rmApplyPZ(R);
+  if(p.fn)p.fn();for(const g of R.pzs)if(g.t==='gate'&&g.open&&!g.wasOpen){g.wasOpen=1;toast('🚪 The way is open','The barrier gives way.');if(R.onOpen)R.onOpen(g)}}
+/* drawing the pieces */
+function rmDrawPz(t,R,p){const ts=t/1000,ok=pzGet(R,p),x=p.x*T,y=p.y*T;
+  switch(p.t){
+  case'vine':if(ok){let yy=p.y-1;while(yy>=0&&R.STLO[yy*R.w+p.x]>=0)yy--;const top=(yy+1)*T;for(let q=top;q<y+12;q+=3){ctx.fillStyle=(q/3)%2?'#3a8a3a':'#5ac85a';ctx.fillRect(x+6+Math.sin(q*.4)*2,q,3,3);if((q/3)%4===0){ctx.fillStyle='#7ae07a';ctx.fillRect(x+2+Math.sin(q*.4)*2,q,4,2);ctx.fillRect(x+10,q+1,4,2)}}}
+    else{ctx.fillStyle='#2a5a2a';ctx.fillRect(x+7,y+6,2,8);ctx.fillStyle='#6ad86a';ctx.fillRect(x+4,y+5,4,3);ctx.fillRect(x+9,y+3,4,3);const a=.4+.3*Math.sin(ts*3);ctx.fillStyle=`rgba(160,255,140,${a.toFixed(2)})`;ctx.fillRect(x+7,y+1,2,2)}break;
+  case'puddle':if(ok){ctx.fillStyle='rgba(0,0,0,.25)';ctx.fillRect(x+1,y+12,14,3);let yy=p.y-1;while(yy>=0&&R.STLO[yy*R.w+p.x]>=0)yy--;const top=(yy+1)*T-4;ctx.fillStyle='#bfefff';ctx.fillRect(x+2,top,12,y+14-top);ctx.fillStyle='#e8fbff';ctx.fillRect(x+3,top,3,y+14-top);ctx.fillStyle='#7ab8d8';ctx.fillRect(x+12,top,2,y+14-top);for(let q=top;q<y+14;q+=6){ctx.fillStyle='rgba(255,255,255,.6)';ctx.fillRect(x+2,q,12,1)}}
+    else{ctx.fillStyle='rgba(120,190,230,.75)';ctx.beginPath();ctx.ellipse(x+8,y+10,7,3.5,0,0,6.283);ctx.fill();ctx.fillStyle='rgba(255,255,255,.6)';ctx.fillRect(x+4+Math.sin(ts*2)*2,y+9,3,1)}break;
+  case'leaves':case'sand':case'cloud':if(!ok){const c=p.t==='leaves'?['#3a7a3a','#5ab04a','#8ad06a']:p.t==='sand'?['#b89a68','#d8bc88','#efd8a8']:['#c8d8f0','#e8f0ff','#ffffff'];for(let k=0;k<9;k++){const a=k*.7,r=3+(k%3)*2;ctx.fillStyle=c[k%3];ctx.beginPath();ctx.arc(x+8+Math.cos(a)*r,y+8+Math.sin(a)*r*.7-(k%2)*2,4,0,6.283);ctx.fill()}}break;
+  case'fire':if(!ok){for(let k=0;k<5;k++){const h=8+Math.sin(ts*9+k*2)*3;ctx.fillStyle=k%2?'#ffb040':'#ff6a20';ctx.fillRect(x+3+k*2,y+14-h,3,h)}ctx.fillStyle='#fff0a0';ctx.fillRect(x+7,y+8,2,5)}else{ctx.fillStyle='#3a3030';ctx.fillRect(x+3,y+12,10,3)}break;
+  case'thorn':if(!ok){ctx.strokeStyle='#5a3a4a';ctx.lineWidth=2;for(let k=0;k<4;k++){ctx.beginPath();ctx.moveTo(x+2+k*4,y+15);ctx.quadraticCurveTo(x+(k%2?14:2),y+6,x+4+k*3,y-2);ctx.stroke()}ctx.fillStyle='#c84a6a';for(let k=0;k<5;k++)ctx.fillRect(x+2+k*3,y+2+(k%3)*4,2,2)}break;
+  case'iceblock':if(!ok){ctx.fillStyle='#9ad8f0';ctx.fillRect(x,y-6,16,20);ctx.fillStyle='#d8f4ff';ctx.fillRect(x+2,y-4,4,16);ctx.fillStyle='#6aa8c8';ctx.fillRect(x+13,y-6,3,20)}break;
+  case'pillar':if(!ok){ctx.fillStyle='#4a4250';ctx.fillRect(x+1,y-18,14,32);ctx.fillStyle='#a8a0b4';ctx.fillRect(x+2,y-17,12,30);ctx.fillStyle='#d8d0e0';ctx.fillRect(x+2,y-17,3,30);ctx.fillStyle='#8a8296';ctx.fillRect(x+2,y-17,12,3)}else{ctx.fillStyle='#8a8296';ctx.fillRect(x+1,y+10,14,4);ctx.fillStyle='#a8a0b4';ctx.fillRect(x+2,y+10,12,2)}break;
+  case'crate':{const[cx,cy]=rmCratePos(R,p),X=cx*T,Y=cy*T;ctx.fillStyle='rgba(0,0,0,.3)';ctx.fillRect(X+1,Y+13,15,3);ctx.fillStyle='#4a3020';ctx.fillRect(X,Y-4,16,18);ctx.fillStyle='#a8703a';ctx.fillRect(X+1,Y-3,14,16);ctx.fillStyle='#c8904a';ctx.fillRect(X+1,Y-3,14,2);ctx.fillStyle='#6a4422';ctx.fillRect(X+1,Y+4,14,1);ctx.fillRect(X+7,Y-3,1,16);break}
+  case'plate':{const on=R.pzs.some(c=>c.t==='crate'&&rmCratePos(R,c).join()===[p.x,p.y].join());ctx.fillStyle='#3a3440';ctx.fillRect(x+1,y+2,14,12);ctx.fillStyle=on?'#ffd860':'#8a8296';ctx.fillRect(x+3,y+4,10,8);break}
+  case'torch':ctx.fillStyle='#3a2a20';ctx.fillRect(x+6,y-6,4,20);ctx.fillStyle='#6a5040';ctx.fillRect(x+4,y-8,8,3);if(ok){for(let k=0;k<3;k++){ctx.fillStyle=k%2?'#ffb040':'#ff6a20';ctx.fillRect(x+5+k*2,y-14-Math.sin(ts*10+k)*2,2,6)}ctx.globalCompositeOperation='lighter';drawRadial(x+8,y-10,22,'255,170,80',.5,0);ctx.globalCompositeOperation='source-over'}break;
+  case'gate':if(!p.open){for(let yy=p.y0;yy<=p.y1;yy++)for(let xx=p.x0;xx<=p.x1;xx++){const X=xx*T,Y=yy*T;if(p.look==='roots'){ctx.fillStyle='#5a3a24';for(let k=0;k<3;k++)ctx.fillRect(X+2+k*5,Y-8,3,24);ctx.fillStyle='#8a5a34';ctx.fillRect(X,Y+2,16,3)}
+      else if(p.look==='coral'){ctx.fillStyle='#e86a8a';for(let k=0;k<4;k++)ctx.fillRect(X+1+k*4,Y-6+(k%2)*4,3,20);ctx.fillStyle='#ffb0c8';ctx.fillRect(X+1,Y-6,14,2)}
+      else if(p.look==='light'){const a=.35+.15*Math.sin(ts*3);ctx.fillStyle=`rgba(200,220,255,${a})`;ctx.fillRect(X,Y-10,16,26)}
+      else{ctx.fillStyle='#2a2430';ctx.fillRect(X,Y-10,16,3);for(let k=0;k<4;k++){ctx.fillStyle='#5a5468';ctx.fillRect(X+1+k*4,Y-10,2,26);ctx.fillStyle='#8a84a0';ctx.fillRect(X+1+k*4,Y-10,1,26)}}}}break;
+  case'basin':for(let yy=p.y0;yy<=p.y1;yy++)for(let xx=p.x0;xx<=p.x1;xx++){const X=xx*T,Y=yy*T;if(ok){ctx.fillStyle='#3a8ab8';ctx.fillRect(X,Y,16,16);ctx.fillStyle='rgba(255,255,255,.25)';ctx.fillRect(X+((xx*5)%10),Y+6+Math.sin(ts*2+xx)*2,5,1)}else{ctx.fillStyle='#5a4a3a';ctx.fillRect(X,Y,16,16);ctx.fillStyle='#4a3a2a';ctx.fillRect(X+((xx*7+yy*3)%12),Y+((xx*5)%10),4,1)}}
+    if(ok){const horiz=p.x1-p.x0>=p.y1-p.y0;for(let yy=p.y0;yy<=p.y1;yy++)for(let xx=p.x0;xx<=p.x1;xx++){const X=xx*T,Y=yy*T+Math.sin(ts*1.5+xx+yy)*1;ctx.fillStyle='#7a5030';if(horiz)ctx.fillRect(X,Y+4,16,8);else ctx.fillRect(X+4,Y,8,16);ctx.fillStyle='#a8703a';if(horiz)ctx.fillRect(X,Y+4,16,2);else ctx.fillRect(X+4,Y,2,16)}}break;
+  case'hidden':if(ok){for(let yy=p.y0;yy<=p.y1;yy++)for(let xx=p.x0;xx<=p.x1;xx++){const X=xx*T,Y=yy*T,a=.55+.15*Math.sin(ts*2+xx*.6);ctx.fillStyle=`rgba(200,210,255,${a.toFixed(2)})`;ctx.fillRect(X,Y,16,16);ctx.fillStyle='rgba(255,255,255,.7)';ctx.fillRect(X,Y,16,1)}}
+    else{for(let k=0;k<4;k++){const a=(ts*.5+k*.25)%1;ctx.fillStyle=`rgba(220,210,255,${(.4*(1-a)).toFixed(2)})`;ctx.fillRect((p.x0+((k*3)%(p.x1-p.x0+1)))*T+6,(p.y0+.5)*T-a*10,2,2)}}break;
+  case'wind':{for(let k=0;k<3;k++){const a=(ts*.8+k/3)%1;ctx.strokeStyle=`rgba(255,255,255,${(.7*(1-a)).toFixed(2)})`;ctx.lineWidth=1;ctx.beginPath();ctx.ellipse(x+8,y+10,4+a*6,1.5+a*2,0,0,6.283);ctx.stroke()}ctx.fillStyle='rgba(230,250,255,.8)';ctx.fillRect(x+7,y+7-Math.sin(ts*4)*2,2,2);break}
+  case'grab':case'mound':if(!ok){if(p.t==='mound'){ctx.fillStyle='#8a6a4a';ctx.beginPath();ctx.ellipse(x+8,y+12,7,3.5,0,0,6.283);ctx.fill();ctx.fillStyle='#a8845a';ctx.fillRect(x+4,y+9,5,2);if(Math.sin(ts*3)>.6){ctx.fillStyle='#fff6c0';ctx.fillRect(x+10,y+8,2,2)}}
+      else{ctx.font='9px sans-serif';ctx.textAlign='center';ctx.fillText(p.e,x+8,y+12+Math.sin(ts*2)*1.5);ctx.textAlign='left';ctx.globalCompositeOperation='lighter';drawRadial(x+8,y+8,12,'255,230,150',.35,0);ctx.globalCompositeOperation='source-over'}}break}}
+function rmPzEnts(t,R){if(!R.pzs)return[];return R.pzs.filter(p=>p.t!=='hidden'||pzGet(R,p)).map(p=>({mdraw:()=>rmDrawPz(t,R,p),y:p.t==='basin'||p.t==='hidden'||p.t==='plate'?-1e5+p.y:p.t==='crate'?rmCratePos(R,p)[1]*T+14:(p.y1!=null?p.y1:p.y)*T+(p.t==='vine'||p.t==='puddle'?0:14)}))}
+function rmFxDraw(t){const now=performance.now();RMX.fx=(RMX.fx||[]).filter(f=>now-f.t0<700);for(const f of RMX.fx){const k=(now-f.t0)/700;ctx.globalCompositeOperation='lighter';drawRadial(f.x,f.y,10+k*26,f.c,.6*(1-k),0);ctx.globalCompositeOperation='source-over';for(let i=0;i<8;i++){const a=i*.785;ctx.fillStyle=`rgba(${f.c},${(1-k).toFixed(2)})`;ctx.fillRect(f.x+Math.cos(a)*k*20,f.y+Math.sin(a)*k*14,2,2)}}}
+
+/* ---------- stories ---------- */
+const STORY={};/* realm -> {title,e,steps:[...],done} */
+const sst=r=>{const w=wal();w.st=w.st||{};return w.st[r]=w.st[r]||{s:0,f:{},c:[]}};
+const stStep=r=>sst(r).s,stHas=(r,f)=>!!sst(r).f[f],stDoneR=r=>sst(r).s>=STORY[r].steps.length;
+function stGo(r,n){const S=sst(r);if(S.s!==n-1)return false;S.s=n;saveW();try{sfx('ann')}catch(e){}const Sx=STORY[r];toast(`${Sx.e} ${Sx.title}`,n>=Sx.steps.length?Sx.done:'Next: '+Sx.steps[n]);return true}
+function stFlag(r,f){const S=sst(r);if(S.f[f])return false;S.f[f]=1;saveW();return true}
+function stClue(r,text){const S=sst(r);if(S.c.includes(text))return;S.c.push(text);saveW();toast('🔎 Clue added to your Kuwaderno',text)}
+/* night shadows: they only come out at night, and flee as you follow them */
+function rmShadowEnts(t,R){const S=R.shadow;if(!S)return[];const ts=t/1000,night=nightK()>.45;if(!night||stStep(S.r)!==S.need)return[];
+  if(R.shI==null){R.shI=0;R.shX=S.path[0][0]*T;R.shY=S.path[0][1]*T}
+  const[tx,ty]=S.path[Math.min(R.shI,S.path.length-1)],gx=tx*T,gy=ty*T;const d=Math.hypot(me.x-R.shX,me.y-R.shY);
+  if(me.scene===R.id&&d<3.2*T&&Math.hypot(gx-R.shX,gy-R.shY)<2){if(R.shI<S.path.length-1){R.shI++;try{sfx('step')}catch(e){}}else if(!R.shEnd){R.shEnd=1;S.end()}}
+  const vx=gx-R.shX,vy=gy-R.shY,L=Math.hypot(vx,vy);if(L>1){const sp=Math.min(L,(L>40?3.4:2.2)*T/60);R.shX+=vx/L*sp;R.shY+=vy/L*sp}
+  if(R.shEnd)return[];return[{mdraw:()=>rmDrawShadow(ts,S.kind,R.shX,R.shY),y:R.shY}]}
+function rmDrawShadow(ts,kind,x,y){const fl=.75+.25*Math.sin(ts*7);ctx.save();ctx.globalAlpha=.78*fl;ctx.fillStyle='#07060e';ctx.beginPath();ctx.ellipse(x,y,9,3,0,0,6.283);ctx.fill();
+  if(kind==='tall'){ctx.fillRect(x-5,y-40,10,40);ctx.beginPath();ctx.arc(x,y-43,6,0,6.283);ctx.fill();ctx.fillRect(x-9,y-34,4,20);ctx.fillRect(x+5,y-34,4,20)}
+  else if(kind==='wings'){const f=Math.sin(ts*6)*8;ctx.beginPath();ctx.moveTo(x,y-26);ctx.lineTo(x-30,y-34-f);ctx.lineTo(x-14,y-22);ctx.lineTo(x,y-18);ctx.lineTo(x+14,y-22);ctx.lineTo(x+30,y-34-f);ctx.closePath();ctx.fill();ctx.beginPath();ctx.ellipse(x,y-24,6,9,0,0,6.283);ctx.fill()}
+  else if(kind==='hair'){ctx.beginPath();ctx.ellipse(x,y-18,7,18,0,0,6.283);ctx.fill();for(let k=0;k<5;k++)ctx.fillRect(x-7+k*3,y-30,2,26+Math.sin(ts*3+k)*3)}
+  else if(kind==='goat'){ctx.beginPath();ctx.ellipse(x,y-12,13,7,0,0,6.283);ctx.fill();ctx.fillRect(x-10,y-8,3,8);ctx.fillRect(x+7,y-8,3,8);ctx.beginPath();ctx.arc(x+2,y-3,5,0,6.283);ctx.fill();ctx.fillRect(x-14,y-24,3,14);ctx.fillRect(x+11,y-24,3,14)}
+  else{for(let k=0;k<12;k++){const a=ts*1.5+k*.5;ctx.beginPath();ctx.arc(x+Math.cos(a)*(14-k),y-10-k*2+Math.sin(a)*4,7-k*.3,0,6.283);ctx.fill()}}
+  ctx.globalAlpha=1;const ey=kind==='tall'?y-44:kind==='wings'?y-26:kind==='hair'?y-24:kind==='goat'?y-5:y-32;ctx.fillStyle=kind==='hair'?'#9ae8ff':'#ffd060';ctx.fillRect(x-4,ey,2,1.5);ctx.fillRect(x+2,ey,2,1.5);ctx.globalCompositeOperation='lighter';drawRadial(x,ey,8,'255,210,120',.5,0);ctx.globalCompositeOperation='source-over';ctx.restore()}
+/* lore tablets, request boards and the realm token shop */
+const RM_LORE={};
+function rmTablet(r,i){const w=wal();w.lore=w.lore||{};const k=r+i,L=RM_LORE[r][i];if(!w.lore[k]){w.lore[k]=1;saveW();const n=RM_LORE[r].filter((_,j)=>w.lore[r+j]).length;if(n===RM_LORE[r].length){w.coins+=1500;w.tok=w.tok||{};w.tok[r]=(w.tok[r]||0)+10;saveW();toast('📖 All tablets read!','+1,500 🪙 and +10 tokens for reading every tablet of this realm.')}}
+  birTalk({name:'📖 '+L[0]},[L[1],`Tablets read in this realm: ${RM_LORE[r].filter((_,j)=>(wal().lore||{})[r+j]).length}/${RM_LORE[r].length}`])}
+const RM_REQ={};/* realm -> {items:[ids],tok:'emoji name'} */
+function rmDayKey(){const d=new Date();return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()}
+function rmReqs(r){const L=RM_REQ[r].items,day=rmDayKey(),seed=[...day+r].reduce((a,c)=>(a*31+c.charCodeAt(0))%99991,7);return[0,1,2].map(k=>{const id=L[Math.floor(hr(k,seed,881)*L.length)],q=2+Math.floor(hr(k,seed,882)*4);return{k,id,q,key:day+':'+r+':'+k}})}
+function rmBoard(r){const w=wal();w.req=w.req||{};w.tok=w.tok||{};const Q=RM_REQ[r];
+  const rows=rmReqs(r).map(t=>{const done=!!w.req[t.key],it=ITEMS[t.id],have=invCount(t.id);return h('div',{className:'paper sm'},h('div',{text:`${it.e} ${it.n} × ${t.q}  ${done?'✅ done':`(you have ${have})`}`}),done?null:h('button',{className:'btn',text:have>=t.q?`Deliver · +250 🪙 +3 ${Q.tok}`:'Not enough yet',disabled:have<t.q,onclick:()=>{if(invTake(t.id,t.q)){w.req[t.key]=1;w.coins+=250;w.tok[r]=(w.tok[r]||0)+3;saveW();try{sfx('coin')}catch(e){}rmBoard(r)}}}))});
+  birTalk({name:'📋 Daily requests'},[`Three new requests every day. Tokens: ${w.tok[r]||0} ${Q.tok}.`],rows)}
+function rmShop(r,npc){const w=wal();w.tok=w.tok||{};w.charm=w.charm||{};const Q=RM_REQ[r],tk=w.tok[r]||0,rare=Q.rare;
+  const buy=(cost,fn)=>{if((w.tok[r]||0)<cost){toast('Not enough tokens','Do the daily requests on the board to earn tokens.');return}w.tok[r]-=cost;fn();saveW();try{sfx('coin')}catch(e){}rmShop(r,npc)};
+  birTalk(npc,[`You have ${tk} ${Q.tok}.`],[h('button',{className:'btn',text:w.charm[r]?'💠 Mutya Charm (owned)':`💠 Mutya Charm · +2 max Diwa · 25 ${Q.tok}`,disabled:!!w.charm[r],onclick:()=>buy(25,()=>{w.charm[r]=1;toast('💠 Mutya Charm','Your Diwa can hold 2 more.')})}),
+    h('button',{className:'btn',text:`${ITEMS[rare].e} ${ITEMS[rare].n} · 6 ${Q.tok}`,onclick:()=>buy(6,()=>{if(!invAdd(rare,1)){w.tok[r]+=6;toast('Bag full','Make some room first.')}})}),
+    h('button',{className:'btn',text:`🪙 500 coins · 4 ${Q.tok}`,onclick:()=>buy(4,()=>{w.coins+=500})})])}
+/* quest log button */
+function rmQuestUI(){if(document.getElementById('qlog'))return;const b=document.createElement('button');b.id='qlog';b.textContent='📜';b.title='Quests';b.style.cssText='position:fixed;left:10px;top:134px;width:48px;height:48px;border-radius:50%;border:0;background:#fff8e8;box-shadow:0 2px 8px rgba(0,0,0,.25);font-size:22px;z-index:6;display:none';b.onclick=()=>rmQuestLog();document.body.appendChild(b);
+  setInterval(()=>{b.style.display=entered?'block':'none'},1000)}
+function rmQuestLog(){const kids=[];const pw=Object.keys(POW).filter(hasPow).map(k=>POW[k][1]+' '+POW[k][0]).join('  ');kids.push(h('div',{className:'paper sm',text:'Powers: '+pw+`   ·   Diwa ${DIWA.v}/${diwaMax()}`}));
+  for(const r of['bir','sky','sea','cave','moon']){const S=STORY[r];if(!S)continue;const st=sst(r),done=st.s>=S.steps.length;
+    kids.push(h('details',{className:'tpg',open:!done&&st.s>0},h('summary',{text:`${S.e} ${S.title} ${done?'✅':st.s>0?`(${st.s}/${S.steps.length})`:''}`}),h('div',{className:'paper sm',text:done?S.done:(st.s===0?'Not started. '+S.hook:'Now: '+S.steps[st.s])}),...(st.c.length?[h('div',{className:'paper sm',text:'🔎 Kuwaderno: '+st.c.join(' · ')})]:[])))}
+  sheetMode='npc';openSheet(h('h2',{id:'sheetTitle',text:'📜 Mga Kaso (Cases)'}),...kids)}
+
+
+/* =====================================================================
    LEGEND REALM MAPS: 5 realms, 5 maps each
    ===================================================================== */
 const RM_SELL={moon:'Sell moon goods to Kuneho in Mayari’s City.'};
-function rmNpcView(n){if(n.fn)return n.fn(n);if(n.sell){const S=n.sell;return mSellView(n,S.cats,S.e,S.bg,S.sub,n.lines)}return birTalk(n,n.lines||['…'])}
+function rmNpcView(n){if(n.fn)return n.fn(n);if(n.board)return rmBoard(n.board);if(n.shop)return rmShop(n.shop,n);if(n.sell){const S=n.sell;return mSellView(n,S.cats,S.e,S.bg,S.sub,n.lines)}
+  const lines=n.say?n.say(n):n.lines||['…'];const th=n.think&&n.think(n);
+  birTalk(n,lines,th?[h('button',{className:'btn',text:'🧠 Basa-isip: read their thoughts',onclick:()=>{birTalk({name:'🧠 '+n.name+' is thinking…'},['“'+th+'”']);if(n.onThink)n.onThink(n)}})]:[])}
 const O_=(sk,hs,hc,tp,tc,bt,bc,g=1,b=1)=>({sk,g,b,ht:1,hs,hc,tp,tc,bt,bc,sh:g?0:1,gl:0,nk:g?3:0,hat:0,hac:0});
 /* teleport list: one section per legend realm */
 {const gi=TP_GROUPS.findIndex(G=>G.g==='legend');if(gi>=0)TP_GROUPS.splice(gi,1);
@@ -8430,313 +8580,328 @@ const O_=(sk,hs,hc,tp,tc,bt,bc,g=1,b=1)=>({sk,g,b,ht:1,hs,hc,tp,tc,bt,bc,sh:g?0:
 const rmItem=(id,n,e,p,tier,cat,desc)=>{ITEMS[id]={id,n,e,p,tier,cat,stack:99,desc}};
 const rmTrophy=(id,n,e,desc)=>{ITEMS[id]={id,n,e,p:0,tier:'legendary',cat:'trophy',stack:1,keep:1,desc}};
 /* a relic pedestal row that lights up as you collect a realm's relics */
-function rmPedRow(R,qid,list,img){const Q=RM_QUEST[qid];R.anim=(R.anim||[]).concat(list.map(([x,y],k)=>({y:y*T+15,draw:t=>{const w=wal(),lit=k===0&&Q.firstLit||rmQuestDone(qid)||!!((w.relic||{})[Q.relics[k-(Q.firstLit?1:0)]]);ctx.drawImage(img(lit),x*T-2,y*T+16-28,20,28);if(lit){ctx.globalCompositeOperation='lighter';drawRadial(x*T+8,y*T-6,16,Q.rgb,.35+.08*Math.sin(t/300+k),0);ctx.globalCompositeOperation='source-over'}}})));
-  for(const[x,y]of list)R.s.map[y*R.w+x]=26}
+function rmPedRow(R,litFn,list,img){R.anim=(R.anim||[]).concat(list.map(([x,y],k)=>({y:y*T+15,draw:t=>{const lit=litFn(k);ctx.drawImage(img(lit),x*T-2,y*T+16-28,20,28);if(lit){ctx.globalCompositeOperation='lighter';drawRadial(x*T+8,y*T-6,16,'230,240,255',.35+.08*Math.sin(t/300+k),0);ctx.globalCompositeOperation='source-over'}}})));
+  for(const[x,y]of list)R.s.map[y*R.w+x]=26;if(R.b_map)for(const[x,y]of list)R.b_map[y*R.w+x]=26}
+/* add a story person to an older map, on a free spot near (x,y) */
+function rmAddNpc(sc,n){const G=rmGate({sc,x:n.x,y:n.y,to:null,label:null,dry:1});RM_GATES.splice(RM_GATES.indexOf(G),1);const N=Object.assign({},n,{sc,x:G.x*T,y:G.y*T,talk:[G.x*T,(G.y+1.2)*T],rm:1});NPCS.push(N);
+  if(n.show&&!n.wrap){delete N.sc;Object.defineProperty(N,'sc',{get:()=>n.show()?sc:'_hidden',enumerable:true})}
+  const M0=MSC[sc];if(M0&&n.wrap){const e0=M0.ents,s0=M0.signs;M0.ents=t=>{const L=e0(t);if(!N.show||N.show()){L.push({npc:N,y:N.y});if(N.acc)L.push({mdraw:()=>rmAcc(t,N),y:N.y+.05})}return L};M0.signs=(sign,S)=>{if(s0)s0(sign,S);if(!N.show||N.show())tag(...S(N.x,N.y-36),N.name,false,'rgba(60,60,140,.9)')}}return N}
 
-/* =============================== KABUWANAN (Moon) =============================== */
-rmItem('batongbuwan','Batong Buwan','🌑',60,'uncommon','moon','A moonstone that glows softly in the dark. Kuneho in Mayari’s City buys moon goods.');
-rmItem('bulaklakbuwan','Bulaklak ng Buwan','🌼',22,'common','moon','A pale moon flower from the Crater Gardens. It smells of rain and silver.');
-rmItem('kawayangpilak','Kawayang Pilak','🎋',18,'common','moon','A stalk of silver bamboo that rings like a bell when tapped.');
-rmItem('isdangtala','Isdang Tala','⭐',140,'rare','moon','A star fish from the pools of the Sea of Tranquility. It twinkles in your bag.');
-rmItem('alikabok','Alikabok ng Bituin','✨',120,'rare','moon','Stardust, swept up where shooting stars land.');
-rmTrophy('koronamayari','Korona ni Mayari','👑','The silver crown of the moon goddess, given to the one who brought back the seven moons.');
-RM_QUEST.moon={e:'🌕',piece:'Moon Shard',where:'the Temple of the Seven Moons',rgb:'230,240,255',firstLit:1,relics:['ms1','ms2','ms3','ms4','ms5','ms6'],coins:15000,prize:'koronamayari',
-  ask:'Long ago the Bakunawa swallowed six of the seven moons. Only one still shines on this altar.',hint:'The shards are hidden across Kabuwanan: by the Moon Gate, in Mayari’s City, in the craters, out on the Sea of Tranquility, here in the ruins, and one is kept by Tala.',
-  win:'One by one you set the shards on the pedestals… and all seven moons rise and shine again! Mayari herself places her silver crown in your hands.',news:'restored the Seven Moons of Kabuwanan!',doneT:'The seven moons shine',doneS:'Kabuwanan is whole again, thanks to you.'};
-RM_RELICS.push({id:'ms1',q:'moon',sc:'moon_gate',x:56,y:21},{id:'ms2',q:'moon',sc:'moon_city',x:74,y:47},{id:'ms3',q:'moon',sc:'moon_garden',x:52,y:33},{id:'ms4',q:'moon',sc:'moon_sea',x:34,y:13},{id:'ms5',q:'moon',sc:'moon_temple',x:54,y:27});
+/* ---------- shared helpers for the stories ---------- */
+const SAY=(lines)=>()=>lines;
+function rmRails(g,fr,pts){for(let i=0;i<pts.length-1;i++){const[a,b]=pts[i],[c,d]=pts[i+1],L=Math.hypot(c-a,d-b)*32,hz=Math.abs(c-a)>Math.abs(d-b);for(let k=0;k<L;k+=10){const x=(a+(c-a)*k/L)*32,y=(b+(d-b)*k/L)*32;fr(hz?x-2:x-6,hz?y-6:y-2,hz?5:12,hz?12:5,'#4a3220')}
+  for(let k=0;k<L;k++){const x=(a+(c-a)*k/L)*32,y=(b+(d-b)*k/L)*32;fr(hz?x:x-5,hz?y-5:y,2,2,'#9a90b0');fr(hz?x:x+4,hz?y+4:y,2,2,'#9a90b0')}}}
+/* a row of instruments (gongs, chimes) to strike in the right order */
+function rmSeq(R,list,order,r,flag,emoji,onDone){let got=[];R.acts=(R.acts||[]).concat(list.map(([x,y],i)=>({x:x+.5,y:y+1,r:16,label:`${emoji} Strike ${i+1}`,dy:0,
+  draw:(t)=>{const X=x*T+8,Y=y*T+14,lit=stHas(r,flag);ctx.fillStyle='#3a2a1a';ctx.fillRect(X-8,Y-22,2,22);ctx.fillRect(X+6,Y-22,2,22);ctx.fillRect(X-8,Y-23,16,2);const sw=R.seqHit===i&&performance.now()-R.seqT<400?Math.sin(performance.now()/30)*1.5:0;
+    if(emoji==='🔔'){ctx.fillStyle=lit?'#ffe08a':'#c89a3a';ctx.beginPath();ctx.arc(X+sw,Y-12,6,0,6.283);ctx.fill();ctx.fillStyle='#8a6020';ctx.beginPath();ctx.arc(X+sw,Y-12,2.5,0,6.283);ctx.fill()}else{for(let k=0;k<3;k++){ctx.fillStyle=lit?'#e8f8ff':'#b8c8e0';ctx.fillRect(X-4+k*3+sw,Y-21,2,8+k*2)}}
+    ctx.fillStyle='#fff';ctx.font='6px sans-serif';ctx.textAlign='center';ctx.fillText(i+1,X,Y+5);ctx.textAlign='left'},
+  fn:()=>{R.seqHit=i;R.seqT=performance.now();try{sfx(emoji==='🔔'?'ann':'chat')}catch(e){}if(stHas(r,flag))return;got.push(i+1);const want=order.slice(0,got.length);
+    if(want.join()!==got.join()){got=[];toast(emoji+' The sound fades…','That was not the right order. Start again.');return}
+    if(got.length===order.length){got=[];stFlag(r,flag);toast(emoji+' The melody is complete!','Something deep inside the hill answers.');if(onDone)onDone()}}})))}
+const ROSE=['🌹'];
+RM_REQ.bir={items:['isdanglanao','malong','tansong','kabibe'],tok:'🪶',rare:'perlas'};
+RM_REQ.sky={items:['gintonguhay','perlasulap','kidlatbato'],tok:'☁️',rare:'kidlatbato'};
+RM_REQ.sea={items:['damongdagat','gintongkabibe','korales','barya'],tok:'🐚',rare:'perlangitim'};
+RM_REQ.cave={items:['kristalpula','kabutengasul','salamin','kristal'],tok:'💎',rare:'salamin'};
+RM_REQ.moon={items:['bulaklakbuwan','kawayangpilak','batongbuwan','alikabok'],tok:'🌙',rare:'isdangtala'};
+function rmFinish(r,coins,prize,news){const w=wal();w.coins+=coins;w.tok=w.tok||{};w.tok[r]=(w.tok[r]||0)+10;if(prize)invAdd(prize,1);saveW();
+  try{gSave(items=>{items.push({t:'🎉 '+(nick||'Someone')+' '+news,at:Date.now(),sys:1});return items}).catch(()=>{})}catch(e){}}
+/* items */
+rmItem('batongbuwan','Batong Buwan','🌑',60,'uncommon','moon','A moonstone that glows softly in the dark.');rmItem('bulaklakbuwan','Bulaklak ng Buwan','🌼',22,'common','moon','A pale moon flower from the Crater Gardens.');
+rmItem('kawayangpilak','Kawayang Pilak','🎋',18,'common','moon','Silver bamboo that rings like a bell.');rmItem('isdangtala','Isdang Tala','⭐',140,'rare','moon','A star fish that twinkles in your bag.');rmItem('alikabok','Alikabok ng Bituin','✨',120,'rare','moon','Stardust from where shooting stars land.');
+rmItem('gintonguhay','Gintong Uhay','🌾',20,'common','sky','A golden ear of cloud rice.');rmItem('perlasulap','Perlas ng Ulap','🫧',55,'uncommon','sky','A pearl of hardened cloud.');rmItem('kidlatbato','Batong Kidlat','⚡',130,'rare','sky','A thunderstone that crackles in the rain.');
+rmItem('kristalpula','Pulang Kristal','🔴',70,'uncommon','ilalim','A red crystal from the deep mines.');rmItem('salamin','Salaming Bulkan','🖤',150,'rare','ilalim','Volcanic glass from the Lake of Embers.');rmItem('kabutengasul','Asul na Kabute','🍄',20,'common','ilalim','A blue mushroom that glows when you whisper to it.');
+rmItem('damongdagat','Damong-dagat','🌿',16,'common','deep','Soft seagrass from the coral gardens.');rmItem('gintongkabibe','Gintong Kabibe','🐚',65,'uncommon','deep','A golden shell polished by the tides.');rmItem('perlangitim','Itim na Perlas','⚫',160,'rare','deep','A black pearl. Very rare, very beautiful.');
+rmItem('tansong','Gong na Tanso','🔔',75,'uncommon','island','A little brass gong from Tugaya.');rmItem('malong','Malong','🧣',60,'uncommon','island','A woven malong in red, yellow and green.');rmItem('isdanglanao','Isdang Lanao','🐟',24,'common','island','A fish from Lake Lanao.');
+rmTrophy('sarimanokginto','Gintong Sarimanok','🐓','A golden Sarimanok from the Sultan, for bringing Noraida home.');rmTrophy('saranggola','Saranggola ni Bagwis','🪁','Bagwis’s kite, a thank-you gift from his mother.');
+rmTrophy('lambatisko','Lambat ni Isko','🎣','Mang Isko’s lucky fishing net, given in thanks.');rmTrophy('ilawrosa','Lampara ni Rosa','🪔','Aling Rosa’s miner’s lamp, that she kept lit every night.');rmTrophy('parolningning','Parol ni Luningning','🏮','A lantern Luningning made for you, lit with moonlight.');
 
-/* 1. Pintuan ng Buwan: the Moon Gate, where the Lunar Kirin lands */
-rmDefine({id:'moon_gate',realm:'moon',parent:'b5',name:'Pintuan ng Buwan',sub:'The Moon Gate, where the Kirin lands',w:64,h:44,bg:'#0a0a20',base:[K_VOID,0],
-  hello:'The Lunar Kirin leaps into the moonbeam… and lands softly on the Moon! Welcome to Kabuwanan. The great Crescent Gate to the north leads to Mayari’s City.',
-  ops:[['ell',32,25,28,17,K_GROUND,1],['ell',32,11,15,7,K_GROUND,2],['rect',29,0,35,8,K_PATH,2],['ell',52,23,7,5,K_G2,2],['ell',12,30,7,5,K_G2,1],['ell',32,31,5,3.2,K_PLAZA,1],
-    ['path',[[32,8],[32,28]],2],['path',[[36,31],[46,29],[51,28]],2],['path',[[27,31],[18,31]],2],['ell',44,36,3,2,K_LIQ,1]],
-  plz:[{x:32,y:31,rx:5,ry:3.2}],stairs:[[31,17,2],[50,27,2]],ledges:[[54,57,27]],
-  props:[['gate',30,6],['lamp',29,12],['lamp',34,12],['lamp',30,21],['lamp',33,21],['lamp',27,28],['lamp',37,28],['lamp',47,27],['earth',1,1],['rock',20,24,0],['rock',45,21,1],['rock',8,24,2],['flower',14,28,0],['flower',10,32,1],['tree',53,20,1],['tree',57,24,0]],
-  scatter:[['rock',10],['flower',12],['tree',7]],
-  spots:[[20,22,'batongbuwan'],[44,31,'batongbuwan'],[11,30,'bulaklakbuwan'],[55,25,'alikabok']],way:[38,33],spawn:[32,31],
-  npcs:[{k:'bantay',name:'Bantay ng Buwan',x:26,y:31.4,acc:'moon',o:O_(1,4,8,6,6,1,6,0,0),lines:['Halt, traveller… ah, you came on the Lunar Kirin. Then the Moon welcomes you.','Through the Crescent Gate lies Mayari’s City. Beyond it: the Crater Gardens to the west, the Sea of Tranquility to the east, and the Temple of the Seven Moons far to the north.','Stand on the landing ring when you want to ride the moonbeam back down to the Peak.']}],
-  acts:[{x:32,y:31,r:14,label:'🌍 Return to Earth',fn:()=>{goScene('b5',13*T,4*T,0);addLog('Plaza','You ride the moonbeam back down to the Peak.',true,true)}}],
-  exits:[{side:'n',r:[29,35],to:'moon_city',at:[42,54.4],d:3}],signs:[[32,27.4,'PINTUAN NG BUWAN']]});
+/* =============================== 🌙 KABUWANAN: "Ang Dalagang Naglaho sa Kabilugan" =============================== */
+STORY.moon={title:'Ang Dalagang Naglaho sa Kabilugan',e:'🏮',hook:'Luningning, the lamp-lighter of Plaza Town Square, vanished on the night of the full moon.',done:'Luningning is home, the Bakunawa’s name is clear, and the moons shine again.',
+  steps:['Talk to Lola Ilaw on the Peak.','At night in Mayari’s City, follow the serpent shadow that swallows the lamps.','Show Mayari what you found.','Read Bulan’s thoughts with Basa-isip.','Freeze the puddles in the Crater Gardens and climb to the hidden workshop.','Melt the ice off Tala’s telescope in the Sea of Tranquility.','Reveal the hidden bridge on the Sea of Tranquility and free Luningning.','Go to the Temple of the Seven Moons and face Bulan.']};
+RM_LORE.moon=[['The Seven Moons','Long ago seven moons lit the sky, one for each night of the week. Then, one by one, six of them disappeared.'],['The Serpent','The Bakunawa rose from the sea and was seen with its jaws open at the sky. Since then, everyone has said it swallowed the moons.'],['Mayari and Bulan','Mayari and her brother Bulan shared the moon. She ruled the bright nights; he ruled the dark ones. He was never happy with his share.'],['Shadow Plays','In old Kabuwanan, puppet masters told stories with shadows on cloth. The best of them could make a shadow move without a hand behind it.'],['The Dark Side','There is a side of the Moon no lamp has ever reached. Tala says you can only see the way there if you know how to look.']];
+rmDefine({id:'moon_gate',realm:'moon',parent:'b5',name:'Pintuan ng Buwan',sub:'Where the Lunar Kirin lands',w:36,h:28,bg:'#0a0a20',base:[K_VOID,0],hello:'The Lunar Kirin lands softly on the Moon. Welcome to Kabuwanan!',
+  ops:[['ell',18,16,15,10,K_GROUND,1],['ell',18,7,8,4,K_GROUND,2],['rect',16,0,20,4,K_PATH,2],['ell',18,20,4,2.6,K_PLAZA,1],['ell',29,15,4,3,K_G2,2],['path',[[18,4],[18,18]],2],['path',[[22,20],[27,18]],2]],
+  plz:[{x:18,y:20,rx:4,ry:2.6}],stairs:[[17,10,2],[27,17,2]],
+  props:[['gate',16,2],['lamp',15,8],['lamp',21,8],['lamp',14,18],['lamp',22,18],['earth',0,0],['tree',8,12,0],['tree',29,12,1],['rock',6,18,1],['rock',30,22,2],['tablet',25,22]],
+  scatter:[['flower',6],['rock',3]],spots:[[9,16,'batongbuwan'],[30,14,'alikabok'],[24,23,'bulaklakbuwan']],way:[22,23],spawn:[18,20],
+  npcs:[{k:'bantay',name:'Bantay ng Buwan',x:13,y:20.4,acc:'moon',o:O_(1,4,8,6,6,1,6,0,0),say:()=>stStep('moon')<1?['Welcome, rider of the Kirin. Mayari’s City is through the Crescent Gate to the north.','Lately our lamps go dark at night, one after another. People say the Bakunawa is back.']:['The lamps keep vanishing at night. Be careful in the city after dark.'],think:()=>'I saw the serpent shadow once. It had strings… or was I dreaming?'}],
+  acts:[{x:18,y:20,r:12,label:'🌍 Return to Earth',fn:()=>{goScene('b5',13*T,4*T,0)}},{x:25.5,y:23,r:16,label:'📖 Read tablet',fn:()=>rmTablet('moon',0)}],
+  exits:[{side:'n',r:[16,20],to:'moon_city',at:[24,32.4],d:3}],signs:[[18,15.4,'PINTUAN NG BUWAN']]});
+rmDefine({id:'moon_city',realm:'moon',parent:'b5',name:'Lungsod ni Mayari',sub:'The moon city',w:48,h:34,bg:'#0a0a20',base:[K_VOID,0],hello:'Lungsod ni Mayari, the city of the moon goddess.',
+  ops:[['ell',24,18,22,15,K_GROUND,1],['rect',14,2,34,10,K_GROUND,2],['rect',22,30,26,33,K_PATH,1],['rect',0,15,3,18,K_PATH,1],['rect',44,15,47,18,K_PATH,1],['rect',30,0,33,2,K_PATH,2],
+    ['rect',5,21,43,21,K_LIQ,1],['bridge',[[24,20],[24,22.5]],3,1],['bridge',[[10,20],[10,22.5]],2,1],['bridge',[[38,20],[38,22.5]],2,1],['ell',24,15,4.6,2.8,K_PLAZA,1],
+    ['path',[[24,10],[24,33]],3],['path',[[0,16.5],[48,16.5]],2],['path',[[31,2],[31,9],[24,9]],2]],
+  plz:[{x:24,y:15,rx:4.6,ry:2.8}],stairs:[[23,10,3]],
+  props:[['palace',17,1],['house',4,10,0],['house',38,10,1],['house',4,23,2],['house',39,23,0],['house',10,26,1],['house',32,26,2],['stall',18,25,0],['stall',30,25,1],['lamp',20,13],['lamp',28,13],['lamp',20,18],['lamp',28,18],['lamp',16,8],['lamp',32,8],['lamp',22,27],['lamp',26,27],['tree',14,4,0],['tree',34,4,2],['tablet',36,14]],
+  scatter:[['tree',5],['flower',6]],spots:[[12,14,'bulaklakbuwan'],[36,19,'batongbuwan'],[14,28,'kawayangpilak']],way:[28,16],
+  npcs:[{k:'mayari',name:'Mayari',x:24,y:8.6,acc:'crown',o:O_(1,2,6,6,6,0,6),say:n=>{const s=stStep('moon');
+      if(s===2){givePow('frost');stGo('moon',3);return['A puppet string… made of moonlight? Then it was never the Bakunawa.','Someone has been making a shadow move, to blame the serpent. Take my frozen tear. It is Lamig: it turns water into ice.','My brother Bulan has been strange lately. Look into his heart.']}
+      if(s<2)return['I am Mayari. My lamps vanish every night, and my people say the Bakunawa has returned.','I do not believe it. The Bakunawa sleeps. Find out the truth for me.'];return stDoneR('moon')?['You brought the light back, friend. Kabuwanan will remember you.']:['Bulan… what have you done?']},think:()=>'If the Bakunawa is innocent, then someone in my own city is lying to me.'},
+    {k:'bulan',name:'Bulan',x:30,y:15.4,acc:'moon',o:O_(0,0,0,0,0,1,0,0,0),say:()=>['Hm? I am Bulan, keeper of the dark nights. The lamps? Surely the Bakunawa. Everyone knows it.'],think:()=>stStep('moon')>=3?'The workshop in the craters is safe… no one will climb that rim. And the girl on the dark isle will never tell.':'If they all fear the serpent, no one will look at me.',
+      onThink:()=>{if(stStep('moon')===3){stClue('moon','Bulan thought about a hidden workshop above the craters, and a girl on a dark isle.');stGo('moon',4)}}},
+    {k:'kuneho',name:'Kuneho',x:19,y:27.6,acc:'rabbit',o:O_(3,6,0,4,1,0,2),sell:{cats:['moon'],e:'🐇',bg:'#4a4a9a',sub:'Moon goods'},lines:['Kuneho buys all moon goods. Hop hop!']},
+    {k:'mboard',name:'Request Board',x:14,y:16.6,board:'moon',o:O_(2,0,0,0,0,0,0)},{k:'mshop',name:'Aling Mochi',x:31,y:27.6,acc:'rabbit',shop:'moon',o:O_(2,4,1,2,4,0,4)}],
+  acts:[{x:36.5,y:14.8,r:16,label:'📖 Read tablet',fn:()=>rmTablet('moon',1)}],
+  shadow:{r:'moon',need:1,kind:'serpent',path:[[10,18],[18,13],[30,13],[38,18],[38,25],[30,29]],end:()=>{stClue('moon','The serpent shadow left a glowing string behind, like a puppet string.');stGo('moon',2)}},
+  exits:[{side:'s',r:[22,26],to:'moon_gate',at:[18,1.6],d:0},{side:'n',r:[30,33],to:'moon_temple',at:[18,27.4],d:3},{side:'w',r:[15,18],to:'moon_garden',at:[37.6,16],d:1},{side:'e',r:[15,18],to:'moon_sea',at:[1.6,15],d:2}],
+  signs:[[24,11.4,'PALASYO NI MAYARI']]});
+rmDefine({id:'moon_garden',realm:'moon',parent:'b5',name:'Hardin ng Liwanag',sub:'Crater gardens',w:40,h:30,bg:'#0a0a20',base:[K_VOID,0],hello:'The Crater Gardens glow with moon flowers.',
+  ops:[['ell',20,16,18,13,K_G2,1],['rect',36,14,39,17,K_PATH,1],['ell',13,19,6,4,K_GROUND,0],['ell',26,7,7,3,K_GROUND,2],['ell',29,4,3,1.4,K_GROUND,3],['path',[[39,15.5],[26,16],[14,15]],2],['ell',13,21,1.6,1,K_LIQ,0]],
+  stairs:[[12,14,2]],
+  props:[['burrow',30,18],['burrow',34,21],['lamp',24,14],['lamp',30,14],['tree',6,10,2],['tree',34,9,0],['tree',8,26,1],['stall',28,4,0],['tablet',17,26]],
+  scatter:[['flower',16,[K_G2]],['tree',4]],spots:[[10,20,'bulaklakbuwan'],[30,25,'kawayangpilak'],[22,22,'bulaklakbuwan'],[16,6,'alikabok']],
+  pz:[['puddle',30,10],['puddle',30,6]],
+  npcs:[{k:'lolakuneho',name:'Lola Kuneho',x:32,y:21.4,acc:'rabbit',o:O_(4,6,0,6,2,0,6),say:()=>['Welcome to our burrows! We moon rabbits tend these craters.','Someone builds things up on the high rim at night. Tap tap tap. But no one can climb up there… unless the puddles froze into steps.'],think:()=>'I hope that poor girl is warm, wherever she is.'}],
+  acts:[{x:28.5,y:5.6,r:18,label:'🔎 Search the workshop',ok:()=>stStep('moon')===4,fn:()=>{stClue('moon','In Bulan’s secret workshop: shadow puppets of a serpent, and six empty moon jars labelled with the days of the week.');stGo('moon',5)}},
+    {x:17.5,y:26.8,r:16,label:'📖 Read tablet',fn:()=>rmTablet('moon',2)}],
+  exits:[{side:'e',r:[14,17],to:'moon_city',at:[1.6,16.5],d:2}],signs:[[13,14.2,'Malaking Bunganga']]});
+rmDefine({id:'moon_sea',realm:'moon',parent:'b5',name:'Dagat ng Katahimikan',sub:'Floating isles over the silver sea',w:40,h:30,bg:'#0a0a20',base:[K_VOID,0],hello:'Islands of moon rock drift over the Sea of Tranquility.',
+  ops:[['ell',10,15,9,8,K_GROUND,1],['rect',0,13,2,16,K_PATH,1],['ell',26,10,7,6,K_GROUND,1],['hell',26,8,5,3.4,2],['bridge',[[18,12.5],[20,12.5]],2,1],['ell',32,24,5,3.4,K_G2,1],['path',[[1,14.5],[10,14],[19,12.5]],2]],
+  stairs:[[25,11,2]],
+  props:[['observatory',23,1],['earth',0,22],['lamp',8,12],['lamp',22,14],['rock',6,19,0],['tree',29,14,1],['flower',33,22,0],['tablet',13,20]],
+  spots:[[30,25,'isdangtala'],[35,23,'isdangtala'],[8,18,'alikabok'],[29,11,'batongbuwan']],
+  pz:[['iceblock',27,5],['hidden',28,16,29,22,1]],
+  npcs:[{k:'tala',name:'Tala',x:23,y:9.4,acc:'star',o:O_(1,2,3,6,4,0,4),say:()=>{const s=stStep('moon');if(s===5&&pzGet(RM.moon_sea,RM.moon_sea.pzs[0])){givePow('reveal');stGo('moon',6);return['You melted the ice off my telescope! Now look… on the far isle, a girl, alone.','Take my lens: Silip. It shows what is hidden. There is a bridge of light to that isle, but only Silip can show it.']}
+      if(s===5)return['Someone froze my telescope solid! I cannot see the sky.','Can you melt the ice? Only Sindi, the fire of Panday Apoy deep in Kailaliman, is hot enough.'];return['I am Tala, keeper of the stars. The sky is quiet tonight.']},think:()=>'Bulan froze my telescope. He did not want me to see the dark isle.'},
+    {k:'luningning',name:'Luningning',x:32,y:22.4,acc:'star',o:O_(1,4,2,1,1,0,1),show:()=>!stDoneR('moon'),say:()=>{const s=stStep('moon');if(s===6){stGo('moon',7);return['You found me! I am Luningning, the lamp-lighter from Plaza Town Square.','I saw Bulan carrying the six moons in jars. He trapped me here so I could not tell anyone.','Please, go to the Temple of the Seven Moons and stop him. I will be right behind you.']}return['Is that… someone? Please, help me!']},think:()=>'Lola must be so worried. I just want to go home and light the lamps.'}],
+  acts:[{x:13.5,y:20.8,r:16,label:'📖 Read tablet',fn:()=>rmTablet('moon',3)}],
+  exits:[{side:'w',r:[13,16],to:'moon_city',at:[46.4,16.5],d:1}],signs:[[26,15.6,'Obserbatoryo ni Tala']]});
+rmDefine({id:'moon_temple',realm:'moon',parent:'b5',name:'Templo ng Pitong Buwan',sub:'The temple of the seven moons',w:36,h:30,bg:'#0a0a20',base:[K_VOID,0],hello:'The Temple of the Seven Moons. Six pedestals are dark.',
+  ops:[['ell',18,17,16,12,K_GROUND,1],['rect',16,26,20,29,K_PATH,1],['rect',8,6,28,14,K_GROUND,2],['rect',12,2,24,7,K_PLAZA,3],['path',[[18,29],[18,6]],3]],
+  plz:[{x:18,y:4.5,rx:6,ry:2.6}],stairs:[[17,14,3],[17,7,3]],
+  props:[['bakhead',2,18],['bakhead',28,20],['lamp',15,17],['lamp',21,17],['lamp',10,10],['lamp',26,10],['rock',6,14,0],['tablet',30,15]],
+  spots:[[10,22,'batongbuwan'],[26,24,'alikabok']],way:[22,22],
+  npcs:[{k:'bulant',name:'Bulan',x:18,y:6.4,acc:'moon',o:O_(0,0,0,0,0,1,0,0,0),show:()=>stStep('moon')===7,say:()=>{stGo('moon',8);rmFinish('moon',8000,'parolningning','freed Luningning and restored the Seven Moons!');return['…So you know. Yes, I took the moons. Mayari had all the bright nights. I wanted one thing that was mine.','I made the serpent shadow so everyone would blame the Bakunawa. I am… sorry.','Take the jars. Let the moons go back to the sky.','✨ The six moons rise and the Temple shines. Luningning thanks you with a lantern she made. Reward: 8,000 🪙, 🏮 Parol ni Luningning and 10 🌙 tokens.']},think:()=>'I never meant for the girl to be hurt.'}],
+  acts:[{x:30.5,y:15.8,r:16,label:'📖 Read tablet',fn:()=>rmTablet('moon',4)}],
+  exits:[{side:'s',r:[16,20],to:'moon_city',at:[31.5,1.6],d:0}],signs:[[18,1.4,'TEMPLO NG PITONG BUWAN']]});
+rmPedRow(RM.moon_temple,k=>k===0||stDoneR('moon'),[[18,3],[15,4],[21,4],[13,5],[23,5],[12,6],[24,6]],lit=>(moonSprites(),MOON_SP.ped[lit?1:0]));
+function RM_MOON_TARGET(){if(me.scene!=='b5'||me.mount!=='bakunawa')return null;if(nightK()<.5)return{kind:'rm',label:'🌙 Moon is not up',fn:()=>toast('🌙 Wait for night','The moonbeam only reaches the Peak at night.')};
+  return{kind:'rm',label:'🌙 Fly to the Moon',fn:()=>{try{sfx('ann')}catch(e){}rmGo('moon_gate',[18,20],3)}}}
+rmAddNpc('b5',{k:'lolailaw',name:'Lola Ilaw',x:15,y:6,acc:'star',wrap:1,o:O_(4,6,8,0,6,0,6),say:()=>{const s=stStep('moon');if(s===0){stGo('moon',1);return['Luningning… my granddaughter. She lit the lamps of Plaza every night. On the full moon she climbed up here… and never came down.','Every night I call to the Moon. If you can ride the Lunar Kirin, please, find her.','They say a serpent swallows the lamps up there at night. Go after dark.']}
+  return stDoneR('moon')?['My Luningning is home! Salamat, salamat. The lamps of Plaza are lit again.']:['Please bring her home…']},think:()=>'She wrote in her diary about a man made of shadows on the Moon.'});
+rmAddNpc('b5',{k:'luningning2',name:'Luningning',x:17,y:6,acc:'star',wrap:1,show:()=>stDoneR('moon'),o:O_(1,4,2,1,1,0,1),lines:['Thank you for finding me! I light the lamps again every night.','When the moon is full, look up. All seven moons shine now.']});
 
-/* 2. Lungsod ni Mayari: the moon city */
-rmDefine({id:'moon_city',realm:'moon',parent:'b5',name:'Lungsod ni Mayari',sub:'The moon city and Mayari’s palace',w:84,h:56,bg:'#0a0a20',base:[K_VOID,0],
-  hello:'Welcome to Lungsod ni Mayari, the city of the moon goddess! Her palace stands on the high terrace. The market is by the moonlight canal.',
-  ops:[['ell',42,30,40,25,K_GROUND,1],['rect',26,3,58,17,K_GROUND,2],['rect',54,0,58,3,K_PATH,2],['rect',0,22,4,25,K_PATH,1],['rect',79,22,83,25,K_PATH,1],
-    ['rect',6,31,78,32,K_LIQ,1],['ell',42,24,7,4.6,K_PLAZA,1],['hset',3,42,81,55,0],['ell',72,47,6,4,K_G2,1],
-    ['bridge',[[42,30],[42,33]],3,1],['bridge',[[12,30],[12,33]],2,1],['bridge',[[70,30],[70,33]],2,1],['path',[[42,17],[42,29]],3],['path',[[0,23.5],[84,23.5]],2],['path',[[42,33],[42,56]],3],['path',[[30,14],[56,14],[56,3]],2],['path',[[12,23],[12,48]],2],['path',[[70,23],[70,44]],2]],
-  ops2:null,plz:[{x:42,y:24,rx:7,ry:4.6}],
-  stairs:[[41,17,3],[41,41,3],[69,41,2],[11,41,2],[71,45,2]],ledges:[[75,77,45]],
-  props:[['palace',35,6],['house',8,18,0],['house',16,19,1],['house',60,18,2],['house',66,19,0],['house',6,35,1],['house',15,36,2],['house',59,35,0],['house',67,36,1],['house',20,44,2],['house',58,46,0],
-    ['stall',30,38,0],['stall',36,38,1],['stall',48,38,0],['stall',54,38,1],['lamp',37,20],['lamp',46,20],['lamp',37,28],['lamp',46,28],['lamp',40,35],['lamp',44,35],['lamp',27,23],['lamp',57,23],['lamp',40,44],['lamp',44,44],['lamp',32,12],['lamp',52,12],
-    ['tree',29,8,0],['tree',55,8,2],['tree',28,15,1],['tree',57,15,1],['tree',72,46,1],['tree',76,49,0]],
-  bridges:null,scatter:[['tree',8],['rock',6],['flower',10]],
-  spots:[[22,27,'bulaklakbuwan'],[64,27,'batongbuwan'],[32,47,'kawayangpilak']],way:[47,26],spawn:[56.5,2],
-  npcs:[{k:'mayari',name:'Mayari',x:42,y:15.2,acc:'crown',o:O_(1,2,6,6,6,0,6),lines:['I am Mayari, goddess of the moon. Welcome to my city, friend of the Kirin.','Once there were seven moons. The Bakunawa rose from the sea and swallowed six of them. Only one remains.','If you can find the six Moon Shards and set them on the pedestals in the Temple of the Seven Moons, the sky will be whole again.']},
-    {k:'kuneho',name:'Kuneho',x:33,y:40.6,acc:'rabbit',o:O_(3,6,0,4,1,0,2),sell:{cats:['moon'],e:'🐇',bg:'#4a4a9a',sub:'Moon goods · buys moonstones, flowers, bamboo, stardust and star fish'},lines:['Mabuhay! Kuneho buys all moon goods. Hop hop!','Moonstones by the gate, flowers in the craters, star fish out on the quiet sea. Bring them all!']},
-    {k:'bulan',name:'Bulan',x:46,y:25.6,acc:'moon',o:O_(0,0,0,0,0,1,0,0,0),lines:['I am Bulan, Mayari’s brother. Some nights I am the moon, some nights she is.','The canal carries moonlight, not water. Dip your hand in and it will glow for an hour.']},
-    {k:'mochi',name:'Aling Mochi',x:37,y:40.6,acc:'rabbit',o:O_(2,4,1,2,4,0,4),lines:['Moon cakes! Fresh mochi pounded by moonlight!','My grandmother pounded rice for the gods on the Moon. Now I pound it for travellers like you.']}],
-  exits:[{side:'s',r:[40,44],to:'moon_gate',at:[32,2],d:0},{side:'n',r:[54,58],to:'moon_temple',at:[32,45.4],d:3},{side:'w',r:[21,26],to:'moon_garden',at:[70,24.5],d:1},{side:'e',r:[21,26],to:'moon_sea',at:[1.8,23.5],d:2}],
-  signs:[[42,18.8,'PALASYO NI MAYARI'],[42,29.2,'LUNGSOD NI MAYARI'],[42,36,'Pamilihan ng Buwan'],[2,21.2,'← Crater Gardens'],[81,21.2,'Sea of Tranquility →'],[56.5,1.2,'↑ Temple']]});
+/* =============================== 🐓 ISLA BIRINGAN: "Ang Nawawalang Manghahabi" =============================== */
+STORY.bir={title:'Ang Nawawalang Manghahabi',e:'🧵',hook:'Noraida, the best weaver in Biringan, has been missing for seven days.',done:'Noraida is home and the veil of Biringan is mended.',
+  steps:['Talk to Bai Amina on Torogan Hill.','Talk to the Sultan, then read his thoughts with Basa-isip.','Strike the royal gongs in the right order. The tablet beside them tells the order.','At night, follow the tall shadow on Torogan Hill.','In the Tugaya bazaar, grow a vine with Tubo and climb to the weaver’s loft.','Find what Noraida left on the cliff by Lake Lanao.','At the Sarimanok’s Nest, pull the bridge lever with Hila and cross.']};
+RM_LORE.bir=[['The Royal Melody','“Strike them as the Sarimanok flies: the third, the fifth, the first, the fourth, the second.”'],['The Invisible City','Biringan is hidden behind a veil. Only those carried by the Sarimanok, or born inside, can see it.'],['The Two Brothers','Two princes once shared the hill. The younger, Kalimudan, was banished the night the veil first tore.'],['Okir','Every okir carving is a prayer. Weave the wrong pattern, the old weavers warn, and you may open a door you cannot close.'],['The Nest','When the veil is whole, the Sarimanok sleeps on the summit, and the rainbow falls never stop.']];
+rmDefine({id:'bir_torogan',realm:'bir',parent:'bir',name:'Burol ng Torogan',sub:'Torogan Hill and the Sultan’s house',w:44,h:32,bg:'#1e6e96',base:[K_VOID,0],hello:'Torogan Hill. People whisper about gongs that ring at night by themselves.',
+  ops:[['ell',22,17,20,14,K_GROUND,1],['hell',22,11,15,7,2],['hell',22,6,3.5,2,3],['kell',22,24,5,3,K_PLAZA],['rect',0,16,3,19,K_PATH,1],['rect',40,13,43,16,K_PATH,1],['path',[[0,17.5],[17,23],[27,23],[43,14.5]],2],['path',[[22,31],[22,10]],2]],
+  plz:[{x:22,y:24,rx:5,ry:3}],stairs:[[21,18,3],[22,8,1]],
+  props:[['torogan',9,5,1],['torogan',28,5,0],['house',4,20,0],['house',34,22,1],['pole',16,23],['pole',28,23],['stall',18,27,1],['lamp',19,20],['lamp',25,20],['lamp',19,12],['lamp',25,12],['tablet',23,15],['tablet',34,8]],
+  scatter:[['palm',8]],spots:[[8,24,'malong'],[36,17,'tansong'],[30,26,'kabibe']],
+  pz:[['gate','vault',21,9,23,10,()=>stHas('bir','gongs'),'bars'],['vine',36,15]],
+  npcs:[{k:'baiamina',name:'Bai Amina',x:17,y:26.4,acc:'turban',o:O_(2,4,1,4,2,0,2),say:()=>{const s=stStep('bir');if(s===0){stGo('bir',1);return['My daughter Noraida… seven days now. She went out to the bazaar for thread and never came home.','Every night the gongs ring on the hill and a tall shadow walks the walls. People say an engkanto took her.','Please, find her. Talk to the Sultan. He knows everything that happens on this hill.']}
+      return stDoneR('bir')?['My Noraida is home! Here, take this, and know you are always welcome in our house.']:['Have you found anything? Anything at all?']},think:()=>'If only I had not let her weave that old pattern…'},
+    {k:'noraidah',name:'Noraida',x:15,y:26.4,acc:'turban',show:()=>stDoneR('bir'),o:O_(1,6,1,5,2,0,2),lines:['Salamat! The veil is whole again, and my uncle Kalimudan is free.','I will never weave that pattern again… well, maybe just once more, for the Sultan’s new robe.']},
+    {k:'sultan',name:'Sultan sa Biringan',x:26,y:15.4,acc:'turban',o:O_(1,0,0,6,5,1,5,0,0),say:()=>['The gongs? The wind. The shadow? Stories for children. Do not trouble yourself.','This hill has been at peace for many years. Let it stay that way.'],think:()=>stStep('bir')>=1?'Kalimudan… brother, is it you? The vault, the melody… no one must open the vault.':'Peace. Only peace.',
+      onThink:()=>{if(stStep('bir')===1){stClue('bir','The Sultan is afraid someone will open the royal vault, and he thinks of a brother, Kalimudan.');stGo('bir',2)}}},
+    {k:'birboard',name:'Request Board',x:30,y:26.6,board:'bir',o:O_(2,0,0,0,0,0,0)},{k:'birshop',name:'Datu Pilak',x:13,y:22.4,acc:'turban',shop:'bir',o:O_(3,0,0,2,3,1,3,0,0)}],
+  acts:[{x:22.5,y:6.4,r:16,label:'🗝️ Open the vault chest',ok:()=>!hasPow('grow')||stStep('bir')===2,fn:()=>{if(!stHas('bir','gongs'))return;givePow('grow');stClue('bir','In the vault: a babaylan’s seed (Tubo) and an old letter: “Forgive me, Kalimudan.”');stGo('bir',3)}},
+    {x:23.5,y:15.8,r:16,label:'📖 Read tablet',fn:()=>rmTablet('bir',0)},{x:34.5,y:8.8,r:16,label:'📖 Read tablet',fn:()=>rmTablet('bir',1)}],
+  shadow:{r:'bir',need:3,kind:'tall',path:[[10,13],[16,15],[28,15],[33,12],[35,10]],end:()=>{stClue('bir','The shadow vanished at the east wall, leaving a thread of red-and-gold malong, the kind sold in Tugaya.');stGo('bir',4)}},
+  gates:[{x:22,y:29,to:'bir',label:'⛵ Back to the port',back:1}],
+  exits:[{side:'w',r:[16,19],to:'bir_lanao',at:[37.6,15],d:1},{side:'e',r:[13,16],to:'bir_tugaya',at:[1.6,15],d:2}],signs:[[22,3,'BUROL NG TOROGAN']]});
+rmSeq(RM.bir_torogan,[[12,13],[15,14],[18,13],[27,13],[30,14]],[3,5,1,4,2],'bir','gongs','🔔',()=>{RM.bir_torogan.pzW=null});
+rmDefine({id:'bir_lanao',realm:'bir',parent:'bir',name:'Baybay ng Lanao',sub:'The shore of Lake Lanao',w:40,h:30,bg:'#1e6e96',base:[K_VOID,0],hello:'Lake Lanao lies calm under the cliffs.',
+  ops:[['ell',20,15,19,14,K_GROUND,1],['ell',17,15,10,8,K_LIQ,1],['hell',31,6,7,4,2],['kell',8,24,6,4,K_G2],['rect',37,13,39,17,K_PATH,1],['path',[[39,15],[30,18],[22,25],[8,25]],2]],
+  props:[['stilt',6,8],['stilt',8,18],['stilt',22,3],['torogan',28,2,0],['lamp',20,24],['lamp',26,22],['tablet',6,22]],
+  scatter:[['palm',8]],spots:[[12,25,'isdanglanao'],[26,22,'isdanglanao'],[30,17,'malong']],
+  pz:[['vine',31,11],['grab',17,21,()=>{invAdd('isdanglanao',3);toast('🧺 A fish basket!','You pulled a floating basket of fish to shore.')},'🧺']],
+  npcs:[{k:'manglanao',name:'Mang Lanao',x:24,y:25.4,acc:'turban',o:O_(3,0,0,2,0,1,0,0,0),say:()=>['The lake gives fish to anyone who is patient.','A week ago I saw a girl climb that cliff with a bundle of thread. She never came back down. The vine there died.'],think:()=>'That girl… she looked so scared. Like someone was chasing her.'},
+    {k:'baisittie',name:'Bai Sittie',x:14,y:26.4,acc:'turban',o:O_(1,6,1,5,2,0,2),sell:{cats:['island'],e:'🐟',bg:'#1e7a8a',sub:'Island goods'},lines:['I buy fish, shells, brass and cloth!']}],
+  acts:[{x:32,y:7.4,r:16,label:'🧵 Take the golden shuttle',ok:()=>stStep('bir')===5,fn:()=>{givePow('grab');stClue('bir','Noraida’s golden shuttle was on the cliff, with a note: “Uncle K. says only my weaving can close the tear. Meet at the nest.”');stGo('bir',6)}},
+    {x:6.5,y:22.8,r:16,label:'📖 Read tablet',fn:()=>rmTablet('bir',2)}],
+  exits:[{side:'e',r:[13,17],to:'bir_torogan',at:[1.6,17.5],d:2}],signs:[[17,6.4,'LAWA NG LANAO']]});
+rmDefine({id:'bir_tugaya',realm:'bir',parent:'bir',name:'Pamilihan ng Tugaya',sub:'The brass and malong bazaar',w:40,h:30,bg:'#1e6e96',base:[K_VOID,0],hello:'The Tugaya bazaar: brass gongs and woven malong.',
+  ops:[['ell',20,15,19,14,K_GROUND,1],['hset',0,0,39,17,2],['hell',30,6,6,3,3],['kell',20,23,5,2.6,K_PLAZA],['rect',0,13,2,17,K_PATH,2],['rect',18,0,21,2,K_PATH,2],['path',[[0,15],[39,15]],2],['path',[[19.5,29],[19.5,0]],2]],
+  plz:[{x:20,y:23,rx:5,ry:2.6}],stairs:[[19,17,2]],
+  props:[['stall',8,13,0],['stall',14,13,1],['stall',26,13,0],['stall',8,20,1],['stall',30,20,0],['house',4,5,0],['house',10,4,1],['pole',16,22],['pole',24,22],['lamp',17,19],['lamp',22,19],['tablet',35,18]],
+  scatter:[['palm',5]],spots:[[12,17,'tansong'],[28,17,'tansong'],[25,26,'malong']],
+  pz:[['vine',30,10]],
+  npcs:[{k:'baitugaya',name:'Bai Tugaya',x:31,y:7.4,acc:'turban',o:O_(2,2,8,4,1,0,1),say:()=>{const s=stStep('bir');if(s===4)return['You climbed up here? Hmm. Yes, I wove with Noraida. We are friends.','What thread she bought? I… do not remember.'];return['Welcome to my loft. The best malong in Tugaya are woven up here.']},
+      think:()=>stStep('bir')>=4?'I sold her the old thread from the lake shrine. The one that opens the veil. She went to the cliff by Lake Lanao to hide it.':'My looms, my looms.',onThink:()=>{if(stStep('bir')===4){stClue('bir','Bai Tugaya sold Noraida enchanted thread. Noraida hid it on the cliff by Lake Lanao.');stGo('bir',5)}}},
+    {k:'pandaytanso',name:'Panday Tanso',x:20,y:16.6,acc:'turban',o:O_(4,0,0,0,0,2,0,0,0),sell:{cats:['island'],e:'🔔',bg:'#8a3030',sub:'Island goods'},lines:['Bong! The finest brass in the world. I buy island goods too.']}],
+  acts:[{x:35.5,y:18.8,r:16,label:'📖 Read tablet',fn:()=>rmTablet('bir',3)}],
+  exits:[{side:'w',r:[13,17],to:'bir_torogan',at:[42.4,14.5],d:1},{side:'n',r:[18,21],to:'bir_nest',at:[18,27.4],d:3}],signs:[[20,26.4,'PAMILIHAN NG TUGAYA'],[19.5,1,'↑ Nest']]});
+rmDefine({id:'bir_nest',realm:'bir',parent:'bir',name:'Pugad ng Sarimanok',sub:'The summit and the rainbow falls',w:36,h:30,bg:'#1e6e96',base:[K_VOID,0],hello:'The summit of the Sarimanok, cut in two by a deep chasm.',
+  ops:[['ell',18,17,16,12,K_GROUND,1],['rect',4,13,32,15,K_VOID,0],['bridge',[[18,12],[18,16.5]],3,1],['hell',18,6,8,3,2],['rect',11,5,12,8,K_LIQ,2],['rect',16,27,20,29,K_PATH,1],['path',[[18,29],[18,16]],2]],
+  stairs:[[17,9,2]],
+  props:[['nest',15,1],['pole',10,20],['pole',26,20],['lamp',15,18],['lamp',21,18],['tablet',26,9],['tablet',8,24]],
+  scatter:[['palm',6]],spots:[[12,22,'malong'],[24,24,'tansong']],
+  pz:[['gate','bridge',17,13,19,15,()=>stHas('bir','lever'),'bars'],['grab',22,12,()=>{stFlag('bir','lever');RM.bir_nest.pzW=null},'🔱']],
+  npcs:[{k:'datu',name:'Datu Kalimudan',x:21,y:7.4,acc:'turban',o:O_(0,0,0,0,0,1,0,0,0),show:()=>stStep('bir')>=6,say:()=>{if(stStep('bir')===6){stGo('bir',7);rmFinish('bir',8000,'sarimanokginto','brought Noraida home and mended the veil of Biringan!');
+      return['So you found us. I am Kalimudan, the Sultan’s brother. The shadow on the walls was me. The gongs were my call for help.','The veil that hides Biringan was tearing. Only Noraida’s weaving could close it, so I asked her to come. My brother banished me for trying to warn him.','Look: the tear is closed. Biringan is safe. Take Noraida home to her mother, and tell my brother I forgive him.','✨ Reward: 8,000 🪙, 🐓 Gintong Sarimanok and 10 🪶 tokens.']}return['The veil is whole. Thank you, friend of Biringan.']},think:()=>'My brother… I only wanted to save our city.'},
+    {k:'noraida',name:'Noraida',x:14,y:7.4,acc:'turban',show:()=>stStep('bir')===6,o:O_(1,6,1,5,2,0,2),lines:['You came! Uncle Kalimudan is not a monster. He is trying to save us all.']},
+    {k:'birrinda',name:'Bai Rinda',x:22,y:24.4,acc:'turban',o:O_(1,2,1,6,6,0,6),say:()=>['The bridge was raised the night of the storm. The lever is on the far side. If only someone could reach it from here…'],think:()=>'Two people went up to the nest a week ago. I heard weaving.'}],
+  acts:[{x:26.5,y:9.8,r:16,label:'📖 Read tablet',fn:()=>rmTablet('bir',4)},{x:8.5,y:24.8,r:16,label:'📖 Read the old sign',fn:()=>birTalk({name:'📖 Old sign'},['“Bridge lever on the summit side. Pull when you are ready to cross.”'])}],
+  exits:[{side:'s',r:[16,20],to:'bir_tugaya',at:[19.5,1.6],d:0}],signs:[[18,0.6,'PUGAD NG SARIMANOK']]});
 
-/* 3. Hardin ng Liwanag: the crater gardens and the moon rabbits' village */
-rmDefine({id:'moon_garden',realm:'moon',parent:'b5',name:'Hardin ng Liwanag',sub:'Crater gardens and the moon rabbits',w:72,h:50,bg:'#0a0a20',base:[K_VOID,0],
-  hello:'The Crater Gardens glow with moon flowers. Climb down into the craters, and say hello to the moon rabbits in their burrows.',
-  ops:[['ell',36,25,34,22,K_G2,1],['rect',66,22,71,26,K_PATH,1],['ell',20,18,8,6,K_GROUND,0],['ell',48,30,10,7,K_GROUND,0],['ell',22,37,6,4.5,K_GROUND,0],['ell',59,15,8,6,K_GROUND,2],
-    ['path',[[71,24.5],[58,24.5],[48,22],[36,24],[22,26],[20,22]],2],['path',[[58,24],[58,19]],2],['ell',48,32,2.4,1.6,K_LIQ,0]],
-  stairs:[[19,11,2],[47,22,2],[21,31,2],[57,19,2]],ledges:[[62,64,19]],
-  props:[['burrow',53,10],['burrow',60,9],['burrow',56,14],['burrow',63,14],['stall',58,18,1],['lamp',55,18],['lamp',61,18],['lamp',36,22],['lamp',28,26],['lamp',44,26],
-    ['tree',10,10,2],['tree',30,8,0],['tree',12,40,1],['tree',36,44,2],['tree',64,34,0]],
-  scatter:[['flower',30,[K_G2]],['tree',10],['rock',8,[K_GROUND]]],
-  spots:[[18,19,'bulaklakbuwan'],[30,14,'bulaklakbuwan'],[40,40,'bulaklakbuwan'],[12,28,'kawayangpilak'],[26,44,'kawayangpilak'],[51,31,'alikabok']],spawn:[69,24.5],
-  npcs:[{k:'lolakuneho',name:'Lola Kuneho',x:59,y:21.6,acc:'rabbit',o:O_(4,6,0,6,2,0,6),lines:['Welcome to our burrows, little one! We moon rabbits have tended these gardens for a thousand years.','The craters were made when the Bakunawa thrashed its tail. We filled them with flowers so they would stop being sad.','They say a Moon Shard fell into the biggest crater, by the little moonlight pool.']},
-    {k:'hardinero',name:'Hardinero',x:34,y:25.6,acc:'moon',o:O_(2,0,2,3,3,1,3,0,0),lines:['Careful where you step, the moon flowers bruise easily.','The silver bamboo grows where the craters are deepest. Tap it, it rings!']}],
-  exits:[{side:'e',r:[21,27],to:'moon_city',at:[1.8,23.5],d:2}],signs:[[60,8.2,'Nayon ng Kuneho'],[48,21.4,'Malaking Bunganga']]});
+/* =============================== 🦅 KALANGITAN: "Ang Batang Hindi Bumaba" =============================== */
+STORY.sky={title:'Ang Batang Hindi Bumaba',e:'🪁',hook:'Bagwis, a boy who flew kites on the Cloud Terraces, vanished during the last eclipse.',done:'Bagwis is home, and the Minokawa has her chick back.',
+  steps:['Talk to Aling Hangin on the Cloud Terraces.','In the Sky Harbor, read the thoughts of the new sailor.','Ring the wind chimes at the Sky Harbor in the order the wind blows.','At night, follow the winged shadow over the Cloud Terraces.','Blow the cloud drift off the Storm Spire’s high ledge with Ihip.','Float on the wind spots at the Eyrie to reach the hidden nest.']};
+RM_LORE.sky=[['The Winds','“North wind first, then the west, the east, the south, and last the wind that comes from nowhere.” (Chimes: 4, 2, 5, 1, 3)'],['The Minokawa','A bird so large its wings can hide the sun. When it is hungry, it swallows the moon, and the people bang pots until it lets go.'],['Sky Pirates','Kapitan Unos sailed a black balangay. He stole from the sky itself, they say, and laughed at the storms.'],['Kites','On the terraces, children fly kites to talk to the wind. A kite string that breaks during an eclipse is a bad sign.'],['The Chick','No one has seen a Minokawa chick in a hundred years. They are born blind, and they love the light.']];
+rmDefine({id:'sky_terraces',realm:'sky',parent:'sky',name:'Hagdang Palayan ng Ulap',sub:'Rice terraces in the clouds',w:40,h:30,bg:'#5a90d8',base:[K_VOID,0],hello:'Rice terraces in the clouds. Every night, a lantern goes missing.',
+  ops:[['ell',20,15,19,14,K_GROUND,1],['hset',0,0,39,18,2],['hset',0,0,39,10,3],['rect',6,13,14,17,K_LIQ,2],['rect',25,13,33,18,K_LIQ,2],['rect',8,5,15,8,K_LIQ,3],['rect',24,6,31,10,K_LIQ,3],['rect',36,20,39,23,K_PATH,1],['path',[[20,30],[20,2]],2],['path',[[20,22],[39,21.5]],2]],
+  stairs:[[19,18,2],[19,10,2]],
+  props:[['house',4,19,0],['house',28,22,1],['house',6,1,2],['mill',35,15],['lamp',17,20],['lamp',23,20],['lamp',17,12],['lamp',23,12],['ped',20,4],['tablet',34,6]],
+  scatter:[['tree',6]],spots:[[8,22,'gintonguhay'],[30,20,'gintonguhay'],[12,10,'gintonguhay'],[34,11,'perlasulap']],
+  pz:[['cloud',33,8]],
+  npcs:[{k:'alinghangin',name:'Aling Hangin',x:14,y:24.4,acc:'halo',o:O_(2,4,3,3,2,0,2),say:()=>{const s=stStep('sky');if(s===0){stGo('sky',1);return['My son Bagwis… he flew his kite during the eclipse, and the string broke. He chased it into the clouds and never came down.','Every night a huge winged shadow steals our lanterns. People say the Minokawa ate him.','I light his lantern anyway. Someone in the harbor must know something. There is a new sailor there I do not trust.']}
+      return stDoneR('sky')?['My Bagwis is home! And he will not stop talking about his baby Minokawa.']:['Please… find my boy.']},think:()=>'He was not afraid of anything. That is what scares me.'},
+    {k:'bagwish',name:'Bagwis',x:16,y:24.4,acc:'halo',show:()=>stDoneR('sky'),o:O_(2,1,4,1,1,1,1,0,0),lines:['I fed her rice and told her stories! She can see a little now.','Mama says I can visit her every week. Want to fly kites?']}],
+  acts:[{x:34.5,y:6.8,r:16,label:'📖 Read tablet',fn:()=>rmTablet('sky',0)}],
+  shadow:{r:'sky',need:3,kind:'wings',path:[[10,26],[20,22],[30,20],[34,14],[30,8],[22,5]],end:()=>{stClue('sky','The winged shadow dropped a lantern and a torn kite tail. It flew toward the Storm Spire. It seemed blind, bumping into the mill.');stGo('sky',4)}},
+  gates:[{x:20,y:27,to:'sky',label:'☁ Back to Kalangitan',back:1}],
+  exits:[{side:'e',r:[20,23],to:'sky_harbor',at:[1.6,16],d:2}],signs:[[20,1.2,'HAGDANG PALAYAN']]});
+rmDefine({id:'sky_harbor',realm:'sky',parent:'sky',name:'Daungan ng Langit',sub:'The sky harbor',w:40,h:30,bg:'#5a90d8',base:[K_VOID,0],hello:'The Sky Harbor. Balangay boats with cloud sails rock at the piers.',
+  ops:[['ell',20,16,12,8,K_GROUND,1],['ell',20,4,6,3,K_GROUND,1],['bridge',[[20,6.5],[20,8.5]],2,1],['ell',20,16,4,2.6,K_PLAZA,1],['rect',0,15,8,17,K_PATH,1],['rect',18,0,22,1,K_PATH,1],['bridge',[[14,23.5],[14,28]],2,1],['bridge',[[26,23.5],[26,28]],2,1],['path',[[1,16],[20,16]],2],['path',[[20,2],[20,16]],2]],
+  plz:[{x:20,y:16,rx:4,ry:2.6}],
+  props:[['boat',15,25],['boat',27,25],['house',9,17,0],['house',27,17,1],['stall',12,12],['stall',28,12],['lamp',16,13],['lamp',24,13],['lamp',16,19],['lamp',24,19],['tablet',31,15]],
+  spots:[[11,20,'perlasulap'],[20,3,'gintonguhay']],
+  npcs:[{k:'marinero',name:'Bagong Marinero',x:24,y:20.4,acc:'halo',o:O_(0,0,0,0,0,2,0,0,0),say:()=>['Ahoy. Just a simple sailor. Nothing to see here.'],think:()=>stStep('sky')>=1?'If they find out the Kapitan stole the mother Minokawa’s sun feathers… The ship is hidden at the Storm Spire. And that brat with the kite saw us.':'Keep your head down.',
+      onThink:()=>{if(stStep('sky')===1){stClue('sky','The sailor works for Kapitan Unos, who stole the mother Minokawa’s sun feathers. A boy with a kite saw them.');stGo('sky',2)}}},
+    {k:'ateulap',name:'Ate Ulap',x:12,y:13.6,acc:'halo',o:O_(1,2,3,5,5,0,5),sell:{cats:['sky'],e:'☁️',bg:'#3a7ab8',sub:'Sky goods'},lines:['I buy anything from the sky!']},
+    {k:'skyboard',name:'Request Board',x:8,y:13.6,board:'sky',o:O_(2,0,0,0,0,0,0)},{k:'skyshop',name:'Kapitan Habagat',x:28,y:13.6,acc:'halo',shop:'sky',o:O_(0,0,0,0,0,1,0,0,0)}],
+  acts:[{x:31.5,y:15.8,r:16,label:'📖 Read tablet',fn:()=>rmTablet('sky',1)},{x:20,y:7,r:12,label:'🪁 Look at the shrine',ok:()=>stHas('sky','chimes')&&!hasPow('gust'),fn:()=>{givePow('gust');stClue('sky','The Shrine of Winds gave you Ihip after the chimes sang.');stGo('sky',3)}}],
+  exits:[{side:'w',r:[15,17],to:'sky_terraces',at:[37.6,21.5],d:1},{side:'n',r:[18,22],to:'sky_spire',at:[18,31.4],d:3}],signs:[[20,10,'DAUNGAN NG LANGIT']]});
+rmSeq(RM.sky_harbor,[[14,9],[17,10],[20,10],[23,10],[26,9]],[4,2,5,1,3],'sky','chimes','🎐',()=>{if(stStep('sky')===2){givePow('gust');stClue('sky','The wind chimes sang and the Shrine of Winds gave you Ihip.');stGo('sky',3)}});
+rmDefine({id:'sky_spire',realm:'sky',parent:'sky',name:'Tore ng Unos',sub:'The Storm Spire',w:36,h:34,bg:'#4a78c0',base:[K_VOID,0],hello:'The Storm Spire. Thunder rolls around its tiers.',
+  ops:[['ell',18,20,16,12,K_GROUND,1],['hell',18,15,11,7,2],['hell',18,9,6,3,3],['rect',26,9,29,11,K_GROUND,3],['rect',23,9,25,11,K_VOID,0],['rect',23,10,25,10,K_PATH,3],['rect',16,31,20,33,K_PATH,1],['rect',17,0,19,6,K_PATH,3],['path',[[18,33],[18,6]],2]],
+  stairs:[[17,22,2],[17,12,2]],
+  props:[['spire',5,12],['lamp',15,25],['lamp',21,25],['lamp',15,17],['lamp',21,17],['boat',27,24],['tablet',6,20]],
+  spots:[[13,8,'kidlatbato'],[28,9,'kidlatbato'],[26,22,'perlasulap']],
+  pz:[['cloud',24,10]],
+  npcs:[{k:'kidlat',name:'Bantay Kidlat',x:20,y:28.4,acc:'halo',o:O_(3,0,8,0,0,1,0,0,0),say:()=>['A black balangay is tied up on the far side of the spire. Pirates, if you ask me.','A boy went up to that east ledge after the storm. The clouds closed behind him.'],think:()=>'I heard a baby bird crying up there. A very, very big baby bird.'}],
+  acts:[{x:28.5,y:10.8,r:16,label:'🪶 Take the kite-feather charm',ok:()=>stStep('sky')===4&&pzGet(RM.sky_spire,RM.sky_spire.pzs[0]),fn:()=>{givePow('float');stClue('sky','On the ledge: Bagwis’s kite, tied with a feather charm that floats on the wind. He wrote: “Gone to the Eyrie with the chick.”');stGo('sky',5)}},
+    {x:6.5,y:20.8,r:16,label:'📖 Read tablet',fn:()=>rmTablet('sky',2)}],
+  exits:[{side:'s',r:[16,20],to:'sky_harbor',at:[20,1.6],d:0},{side:'n',r:[17,19],to:'sky_eyrie',at:[14,27.4],d:3}],signs:[[18,4.6,'TORE NG UNOS']],
+  glowFx(t){const k=(t/1000)%7;if(k<.15){ctx.fillStyle='rgba(255,255,255,.18)';ctx.fillRect(camX-50,camY-50,2000,2000)}}});
+rmDefine({id:'sky_eyrie',realm:'sky',parent:'sky',name:'Pugad ng Minokawa',sub:'The eyrie of the Minokawa',w:36,h:30,bg:'#5a90d8',base:[K_VOID,0],hello:'The Eyrie. A nest floats on a separate isle, out of reach.',
+  ops:[['ell',14,18,12,9,K_GROUND,1],['ell',29,9,6,5,K_G2,1],['rect',12,26,16,29,K_PATH,1],['path',[[14,29],[14,14],[22,13]],2]],
+  props:[['nest',25,4],['lamp',11,16],['lamp',17,16],['tablet',6,20],['tablet',33,11]],
+  spots:[[8,22,'perlasulap'],[20,22,'gintonguhay']],way:[10,24],
+  pz:[['wind',23,13,26,10],['wind',26,12,21,14]],
+  npcs:[{k:'bagwis',name:'Bagwis',x:28,y:11.4,acc:'halo',show:()=>!stDoneR('sky'),o:O_(2,1,4,1,1,1,1,0,0),say:()=>{if(stStep('sky')===5){stGo('sky',6);rmFinish('sky',8000,'saranggola','brought Bagwis home and returned the Minokawa’s chick!');
+      return['You found me! This is my friend. She is a baby Minokawa. She is blind, so she took lanterns because she was scared of the dark.','The pirates stole her mother’s sun feathers. When the mother came back, the pirates had fled. I stayed to look after the chick.','Look! Her mother is coming. I can go home now. Tell Mama I am sorry!','✨ Reward: 8,000 🪙, 🪁 Saranggola ni Bagwis and 10 ☁️ tokens.']}return['Shh, she is sleeping.']},think:()=>'I miss Mama. But who would look after the chick?'}],
+  acts:[{x:6.5,y:20.8,r:16,label:'📖 Read tablet',fn:()=>rmTablet('sky',3)},{x:33.5,y:11.8,r:16,label:'📖 Read tablet',fn:()=>rmTablet('sky',4)}],
+  exits:[{side:'s',r:[12,16],to:'sky_spire',at:[18,1.6],d:0}],signs:[[29,3,'PUGAD NG MINOKAWA']]});
+RM.sky_eyrie.anim=[{y:9*T,draw:t=>{drawLegendAt(ctx,'minokawa','idle',t/1000,31*T,9*T-2,stDoneR('sky')?1:.55)}}];
 
-/* 4. Dagat ng Katahimikan: floating isles over the silver sea, and Tala's observatory */
-rmDefine({id:'moon_sea',realm:'moon',parent:'b5',name:'Dagat ng Katahimikan',sub:'Floating isles and Tala’s observatory',w:80,h:48,bg:'#0a0a20',base:[K_VOID,0],
-  hello:'The Sea of Tranquility: islands of moon rock drift in the starlight, joined by bridges of light. Tala’s observatory stands on the tallest isle.',
-  ops:[['ell',13,24,10,8,K_GROUND,1],['rect',0,22,4,25,K_PATH,1],['ell',36,35,9,6,K_G2,1],['ell',56,23,11,9,K_GROUND,1],['hell',56,19,9,5.5,2],['ell',34,13,7,5,K_G2,2],['ell',70,36,8,6,K_G2,2],
-    ['bridge',[[16,30.5],[30,30.5]],2,1],['bridge',[[42,31.5],[52,31.5]],2,1],['bridge',[[40,15.5],[51.5,15.5]],2,2],['bridge',[[64,19.5],[72.5,19.5],[72.5,31]],2,2],
-    ['ell',68,36,1.6,1.2,K_LIQ,2],['ell',73,38,1.5,1,K_LIQ,2],['ell',70,33,1.2,.9,K_LIQ,2],['path',[[3,23.5],[13,24]],2]],
-  stairs:[[56,23,2]],
-  props:[['observatory',52,13],['earth',2,36],['lamp',53,20],['lamp',60,20],['lamp',15,21],['lamp',38,32],['rock',9,27,0],['rock',33,37,1],['tree',38,11,0],['tree',72,33,1],['flower',66,38,0],['flower',30,12,1]],
-  scatter:[['rock',6,[K_GROUND]],['flower',8,[K_G2]]],
-  spots:[[66,37,'isdangtala'],[72,39.5,'isdangtala'],[71,34.5,'isdangtala'],[16,26,'alikabok'],[40,36,'alikabok'],[58,27,'batongbuwan']],spawn:[2,23.5],
-  npcs:[{k:'tala',name:'Tala',x:59,y:21.4,acc:'star',o:O_(1,2,3,6,4,0,4),fn:n=>{const w=wal();w.relic=w.relic||{};if(!w.relic.ms6){rmTakeRelic({id:'ms6',q:'moon'});birTalk(n,['I am Tala, keeper of the stars. I have watched you cross the light bridges.','When the Bakunawa swallowed the moons, one shard fell into my telescope. Take it. It belongs with its sisters in the temple.'])}else birTalk(n,['The stars are brighter tonight. I think they know what you are doing.','Fish the star pools on the far isle. The fish there are made of starlight.'])}},
-    {k:'bantala',name:'Bituin',x:14,y:22.6,acc:'star',o:O_(0,4,5,2,5,1,1,0,0),lines:['Walk the bridges of light, but don’t look down. There is no bottom to this sea.','The tall isle is Tala’s. The little one up north has something shiny on it.']}],
-  exits:[{side:'w',r:[21,26],to:'moon_city',at:[81.2,23.5],d:1}],signs:[[56,11.6,'Obserbatoryo ni Tala'],[70,30.2,'Mga Lawa ng Tala']]});
+/* =============================== 🦎 KAHARIAN NG KATAW: "Ang Mangingisdang Hindi Umuwi" =============================== */
+STORY.sea={title:'Ang Mangingisdang Hindi Umuwi',e:'🎣',hook:'Mang Isko went fishing and never came home. His family waits at Bayan ng Kataw.',done:'Mang Isko is home, and Kapitan Lunod’s curse is broken.',
+  steps:['Talk to Aling Nena in Bayan ng Kataw.','At night, follow the singing shadow in the Coral Gardens.','Read the singer’s thoughts with Basa-isip.','Tell Lola Alon in the Coral Gardens the truth.','Fill the dry basin with Ulan to float the log bridge, and go east.','Blow the sand off the old scoop near the wreck (Ihip).','Dig under the galleon’s hull with Hukay.','Put out the ghost fire in the Palace and take the black pearl.','Bring the black pearl back to Mang Isko in the galleon.']};
+RM_LORE.sea=[['The Kataw','The sea folk have fins on their arms and voices that carry for miles. They sing to guide lost boats home, not to drown them.'],['Kapitan Lunod','The captain of the last galleon swore he would never leave his treasure. He kept his word, even after he drowned.'],['The Black Pearl','A pearl from the deepest trench. It can hold a memory, or steal one.'],['Air Pockets','Sunken ships sometimes keep a pocket of air in their holds. A person could sleep there for weeks, if something kept them asleep.'],['Rain Under the Sea','Lola Alon can make rain fall even under water. “It is not water that falls,” she says, “it is kindness.”']];
+rmAddNpc('kataw',{k:'alingnena',name:'Aling Nena',x:9,y:24,o:O_(2,4,1,3,3,0,3),say:()=>{const s=stStep('sea');if(s===0){stGo('sea',1);return['My husband Isko went out to fish ten days ago. His boat came back empty.','Every night there are wet footprints in town, and something sings under the pier. They say a sirena took him.','I do not believe it. Isko always said the sea folk were kind. Please, find out what happened. Swim to the Coral Gardens at night, that is where the singing comes from.']}
+  return stDoneR('sea')?['Isko is home! He remembers us again. Salamat, salamat!']:['Please, bring him home.']},think:()=>'The children ask every night when Papa is coming home.'});
+rmAddNpc('kataw',{k:'mangisko',name:'Mang Isko',x:11,y:24,show:()=>stDoneR('sea'),o:O_(4,0,0,2,0,1,0,0,0),lines:['I was asleep in that old galleon. Dalaga sang to me every night so I would not be alone.','I will never fish near those wrecks again!']});
+rmDefine({id:'sea_coral',realm:'sea',parent:'deep',wet:1,name:'Hardin ng Korales',sub:'The coral gardens',w:40,h:30,bg:'#04162c',base:[K_VOID,0],hello:'The Coral Gardens. At night, a song drifts through the coral.',
+  ops:[['ell',16,15,14,12,K_GROUND,1],['hell',14,9,8,4,2],['kell',10,20,6,4,K_G2],['ell',34,15,5,7,K_GROUND,1],['rect',29,9,30,21,K_VOID,0],['rect',36,13,39,16,K_PATH,1],['path',[[2,15],[28,15]],2],['path',[[31,15],[39,14.5]],2]],
+  stairs:[[13,12,2]],
+  props:[['house',18,4,1],['lamp',12,13],['lamp',20,13],['clam',8,24],['clam',24,24],['tablet',6,10],['tablet',35,20]],
+  scatter:[['coral',16],['kelp',6]],spots:[[10,20,'damongdagat'],[22,20,'gintongkabibe'],[14,7,'korales'],[34,10,'damongdagat']],
+  pz:[['basin',29,14,30,15]],
+  npcs:[{k:'lolaalon',name:'Lola Alon',x:16,y:9.4,acc:'fin',finC:'#7ae8d8',o:O_(0,6,8,6,6,0,6),say:()=>{const s=stStep('sea');if(s===3){givePow('rain');stGo('sea',4);return['So Dalaga did not drown the fisherman. She saved him. I knew it.','Take my blessing: Ulan. Rain falls where you ask, even down here.','The trench to the east is dry. Fill the basin and the old logs will float into a bridge.']}
+      return stStep('sea')<3?['The singing at night? Only Dalaga, the shy one. But people say terrible things about her.']:['May the tides be gentle with you.']},think:()=>'If only someone would listen to the girl.'},
+    {k:'dalaga',name:'Dalaga',x:22,y:24.4,acc:'fin',finC:'#9ae8ff',show:()=>stStep('sea')>=2,o:O_(1,6,5,6,4,0,4),say:()=>['Oh! You followed me. Please, do not be afraid. I am Dalaga.','I cannot say more. If the ghost captain hears me…'],think:()=>stStep('sea')>=2?'I pulled the fisherman out of the sinking boat and hid him in the galleon’s air pocket. But Kapitan Lunod’s black pearl put him to sleep. I sing so he is not alone.':'…',
+      onThink:()=>{if(stStep('sea')===2){stClue('sea','Dalaga saved Isko and hid him in the galleon’s air pocket. Kapitan Lunod’s black pearl keeps him asleep.');stGo('sea',3)}}},
+    {k:'seaboard',name:'Request Board',x:24,y:12.6,board:'sea',o:O_(2,0,0,0,0,0,0)},{k:'seashop',name:'Ate Korales',x:8,y:13.6,acc:'fin',finC:'#ff8ab8',shop:'sea',o:O_(2,4,8,6,6,0,6)}],
+  acts:[{x:6.5,y:10.8,r:16,label:'📖 Read tablet',fn:()=>rmTablet('sea',0)},{x:35.5,y:20.8,r:16,label:'📖 Read tablet',fn:()=>rmTablet('sea',1)}],
+  shadow:{r:'sea',need:1,kind:'hair',path:[[4,15],[12,18],[18,22],[22,23]],end:()=>{stClue('sea','The singing shadow was a young Kataw girl, hiding among the clams.');stGo('sea',2)}},
+  gates:[{x:4,y:15,to:'deep',label:'🌊 Back to the open sea',back:1}],
+  exits:[{side:'e',r:[13,16],to:'sea_galleon',at:[1.6,15],d:2}],signs:[[16,2.4,'HARDIN NG KORALES']]});
+rmDefine({id:'sea_galleon',realm:'sea',parent:'deep',wet:1,name:'Libingan ng Galyon',sub:'The galleon graveyard',w:40,h:30,bg:'#04122a',base:[K_VOID,0],hello:'A Manila galleon rests on the sea floor. The sand is full of secrets.',
+  ops:[['ell',20,15,19,14,K_GROUND,1],['hset',0,0,39,10,2],['rect',0,13,2,16,K_PATH,1],['rect',18,27,22,29,K_PATH,1],['rect',29,2,37,9,K_VOID,0],['rect',31,3,35,7,K_GROUND,2],['rect',32,8,34,9,K_GROUND,2],['path',[[1,15],[20,16],[20,29]],2]],
+  stairs:[[19,10,2]],
+  props:[['galleon',22,13],['chest',8,22],['anchor',12,6],['column',6,12,0],['column',34,22,1],['lamp',17,18],['lamp',23,22],['tablet',4,20]],
+  scatter:[['coral',12],['column',3]],spots:[[10,24,'barya'],[30,24,'barya'],[14,4,'gintongkabibe']],
+  pz:[['sand',10,18],['mound',26,20,()=>{stFlag('sea','dug');stClue('sea','Under the hull: a hatch into the galleon’s hold. Air bubbles leak out of it.');stGo('sea',7);RM.sea_galleon.pzW=null}],['gate','hold',32,9,34,9,()=>stHas('sea','dug'),'coral']],
+  npcs:[{k:'isko',name:'Mang Isko (asleep)',x:33,y:5.4,acc:'fin',finC:'#5aa8f8',show:()=>!stDoneR('sea'),o:O_(4,0,0,2,0,1,0,0,0),say:()=>{if(stStep('sea')===8){stGo('sea',9);rmFinish('sea',8000,'lambatisko','woke Mang Isko and broke Kapitan Lunod’s curse!');
+      return['…Where am I? Nena? The children?','The black pearl… the captain put it on my chest and I could not wake. I heard someone singing every night.','Thank you, friend. Let us go home.','✨ Reward: 8,000 🪙, 🎣 Lambat ni Isko and 10 🐚 tokens.']}return['Zzz… (He is fast asleep. Something is keeping him asleep.)']},think:()=>'Nena… I am still here… so cold…'},
+    {k:'barko',name:'Mang Barko',x:12,y:16.4,acc:'fin',finC:'#5aa8f8',o:O_(4,0,0,0,0,1,0,0,0),say:()=>['I salvage what the sea gives back. The sand here shifts every tide. Sometimes things get buried right next to the wreck.'],think:()=>'Someone dropped a fisherman’s scoop over there. The sand covered it.'}],
+  acts:[{x:10.5,y:19,r:14,label:'⛏️ Take the old scoop',ok:()=>pzGet(RM.sea_galleon,RM.sea_galleon.pzs[0])&&stStep('sea')===5,fn:()=>{givePow('dig');stClue('sea','Isko’s initials are scratched on the scoop: Hukay is now yours.');stGo('sea',6)}},
+    {x:4.5,y:20.8,r:16,label:'📖 Read tablet',fn:()=>rmTablet('sea',2)}],
+  exits:[{side:'w',r:[13,16],to:'sea_coral',at:[37.6,14.5],d:1},{side:'s',r:[18,22],to:'sea_palace',at:[18,1.6],d:0}],signs:[[20,1.6,'LIBINGAN NG GALYON']]});
+rmDefine({id:'sea_palace',realm:'sea',parent:'deep',wet:1,name:'Palasyo ng Kataw',sub:'The palace of the sea folk',w:36,h:30,bg:'#030e22',base:[K_VOID,0],hello:'The shell palace of the sea folk. A cold green fire burns by the throne.',
+  ops:[['ell',18,16,16,13,K_GROUND,0],['rect',6,7,30,16,K_PLAZA,1],['rect',16,0,20,7,K_PATH,1],['ell',18,22,6,3,K_G2,0],['path',[[18,16],[18,28]],3]],
+  plz:[{x:18,y:12,rx:11,ry:4}],stairs:[[16,16,5]],
+  props:[['palace',11,2],['column',8,8,1],['column',28,8,1],['column',8,14,1],['column',28,14,1],['lamp',14,19],['lamp',22,19],['tablet',4,20],['tablet',31,22]],
+  scatter:[['coral',10]],spots:[[10,24,'gintongkabibe'],[26,24,'perlangitim']],way:[24,24],
+  pz:[['fire',25,11]],
+  npcs:[{k:'haringdagat',name:'Haring Dagat',x:14,y:10.6,acc:'crown',o:O_(1,0,8,6,6,1,6,0,0),say:()=>['I am the King of the Kataw. The ghost captain’s fire burns by my throne and I cannot put it out.','Behind it, his black pearl. Whoever holds it can wake those he put to sleep.'],think:()=>'If only someone had the rain of Lola Alon.'}],
+  acts:[{x:26.5,y:11.4,r:14,label:'⚫ Take the black pearl',ok:()=>pzGet(RM.sea_palace,RM.sea_palace.pzs[0])&&stStep('sea')===7,fn:()=>{stClue('sea','You have Kapitan Lunod’s black pearl. With it, Isko can wake.');stGo('sea',8)}},
+    {x:4.5,y:20.8,r:16,label:'📖 Read tablet',fn:()=>rmTablet('sea',3)},{x:31.5,y:22.8,r:16,label:'📖 Read tablet',fn:()=>rmTablet('sea',4)}],
+  exits:[{side:'n',r:[16,20],to:'sea_galleon',at:[20,27.4],d:3}],signs:[[18,0.6,'PALASYO NG KATAW']]});
 
-/* 5. Templo ng Pitong Buwan: the temple of the seven moons */
-rmDefine({id:'moon_temple',realm:'moon',parent:'b5',name:'Templo ng Pitong Buwan',sub:'The temple of the seven moons',w:64,h:48,bg:'#0a0a20',base:[K_VOID,0],
-  hello:'The Temple of the Seven Moons rises in three tiers. Six of its seven pedestals are dark. The stone Bakunawa still guards the stairs.',
-  ops:[['ell',32,28,27,18,K_GROUND,1],['rect',30,43,34,47,K_PATH,1],['rect',14,9,50,22,K_GROUND,2],['rect',22,3,42,12,K_PLAZA,3],['ell',54,27,5,4,K_G2,2],
-    ['path',[[32,47],[32,23]],3],['path',[[32,22],[32,13]],3],['path',[[38,30],[50,29]],2]],
-  plz:[{x:32,y:7.5,rx:10,ry:4.5}],stairs:[[31,22,3],[31,12,3],[50,30,2]],ledges:[[55,58,30]],
-  props:[['bakhead',10,31],['bakhead',44,36],['lamp',29,25],['lamp',35,25],['lamp',29,35],['lamp',35,35],['lamp',20,15],['lamp',44,15],['rock',18,24,0],['rock',46,24,2],['rock',12,40,1],['tree',16,11,0],['tree',48,11,2]],
-  scatter:[['rock',8,[K_GROUND]],['flower',8]],
-  spots:[[22,30,'batongbuwan'],[42,40,'alikabok']],way:[38,40],spawn:[32,45],
-  npcs:[{k:'pari',name:'Paring Buwan',x:27,y:14.6,acc:'moon',o:O_(0,0,8,0,0,1,0,0,0),lines:['Shh… this is a holy place. Six moons were swallowed, but their shards are still somewhere in Kabuwanan.','Set the shards on the pedestals at the top of the temple. Touch the bright pedestal in the middle when you have them all.']}],
-  acts:[{x:32,y:6.6,r:22,label:()=>rmQuestDone('moon')?'🌕 Seven moons':'🌕 Offer the shards',fn:()=>rmQuestAct('moon')}],
-  exits:[{side:'s',r:[30,34],to:'moon_city',at:[56.5,1.6],d:0}],signs:[[32,2.6,'TEMPLO NG PITONG BUWAN']]});
-rmPedRow(RM.moon_temple,'moon',[[32,5],[28,6],[36,6],[25,8],[39,8],[23,10],[41,10]],lit=>(moonSprites(),MOON_SP.ped[lit?1:0]));
-WAYS.moon_temple=RM.moon_temple.wayObj;
+/* =============================== 🐐 KAILALIMAN: "Ang Minerong Nilamon ng Dilim" =============================== */
+STORY.cave={title:'Ang Minerong Nilamon ng Dilim',e:'⛏️',hook:'Dodong the miner was lost when a tunnel collapsed in the Crystal Mines.',done:'Dodong is home with Aling Rosa, and Don Ramil’s secret is out.',
+  steps:['Talk to Aling Rosa at the Crystal Mines.','Talk to Don Ramil, then read his thoughts.','Pull the lever of the old miners’ locker across the chasm with Hila.','Push both carts onto the switches to open the deep tunnel.','At night, follow the goat shadow in the Mushroom Forest.','Put out Panday Apoy’s forge fire with Ulan (Lake of Embers).','Burn the thorns and pound the pillar to reach Ramil’s secret dig.','Light the three torches at the Heart of the Balete.']};
+RM_LORE.cave=[['The Sigbin','A creature like a hornless goat that walks backward with its head between its legs. It is said to guard what is lost.'],['The Miners’ Guild','The old guild kept its tools in a locker over the chasm. Only a miner who can pull from afar could open it.'],['Golden Roots','The Balete tree grows roots of gold deep under the mountain. To cut them is to wound the whole world.'],['Fire and Water','The forge of Panday Apoy never goes out. Unless, of course, it rains underground.'],['The Heart','Three torches guard the heart of the Balete. Light them all and the roots will open.']];
+rmDefine({id:'cave_mines',realm:'cave',wallH:1,parent:'ilalim',name:'Minahan ng Kristal',sub:'The crystal mines',w:40,h:30,bg:'#0a0812',base:[K_WALL,2],edgeK:K_WALL,hello:'The Crystal Mines. Someone leaves rice at a collapsed tunnel every night.',
+  ops:[['ell',12,16,9,8,K_GROUND,0],['rect',20,14,28,17,K_PATH,0],['ell',30,16,6,6,K_GROUND,0],['rect',35,14,39,17,K_PATH,0],['rect',14,3,26,6,K_GROUND,0],['rect',13,7,22,9,K_VOID,0]],
+  props:[['scaffold',24,1],['cart',8,22],['lamp',8,12],['lamp',16,12],['lamp',26,13],['lamp',32,20],['mon',30,9],['tablet',6,20]],
+  scatter:[['crys',8,[K_GROUND]]],spots:[[6,15,'kristal'],[30,20,'kristalpula'],[9,10,'kristalpula']],
+  pz:[['grab',18,6,()=>{givePow('push');givePow('pound');stClue('cave','The guild locker held old gauntlets: Tulak and Bayo.');stGo('cave',3)},'🧤'],['crate',27,15],['crate',23,16],['plate',31,14,'deep'],['plate',31,18,'deep'],['gate','deep',35,14,35,17,null,'bars']],
+  npcs:[{k:'rosa',name:'Aling Rosa',x:10,y:18.4,acc:'lantern',o:O_(3,6,0,3,4,0,4),say:()=>{const s=stStep('cave');if(s===0){stGo('cave',1);return['My husband Dodong was in the tunnel when it fell. Two weeks ago. Everyone says he is gone.','But every night I hear scratching in the walls… and something like a goat walks the tunnels. They say it is the Sigbin, eating the dead.','Don Ramil, the mine owner, says to forget him. I cannot.']}
+      return stDoneR('cave')?['He is home! My Dodong is home!']:['I leave rice every night, just in case.']},think:()=>'Dodong said Don Ramil was digging where no one should dig.'},
+    {k:'ramil',name:'Don Ramil',x:16,y:15.4,o:O_(0,0,0,2,5,1,0,0,0),say:()=>['A tragedy. The tunnel was old. Nothing anyone could do. Now, please, stop asking questions.'],think:()=>stStep('cave')>=1?'If anyone opens that deep tunnel, they will find my dig. The golden roots… Dodong saw too much.':'Profits, profits.',
+      onThink:()=>{if(stStep('cave')===1){stClue('cave','Don Ramil is hiding a secret dig past the deep tunnel. Dodong saw it.');stGo('cave',2)}}},
+    {k:'caveboard',name:'Request Board',x:4,y:14.6,board:'cave',o:O_(2,0,0,0,0,0,0)},{k:'caveshop',name:'Mang Piko',x:26,y:18.6,acc:'lantern',shop:'cave',o:O_(4,0,0,0,0,1,0,0,0)}],
+  acts:[{x:6.5,y:20.8,r:16,label:'📖 Read tablet',fn:()=>rmTablet('cave',0)}],
+  gates:[{x:4,y:17,to:'ilalim',label:'⛏ Back to Ilalim',back:1}],
+  exits:[{side:'e',r:[14,17],to:'cave_mushroom',at:[1.6,15],d:2}],signs:[[20,2.6,'MINAHAN NG KRISTAL']],
+  decor(g,fr){rmRails(g,fr,[[4,22],[12,20],[20,16],[34,16]])}});
+RM.cave_mines.onOpen=()=>{if(stStep('cave')===3){stClue('cave','The deep tunnel to the Mushroom Forest is open.');stGo('cave',4)}};
+rmDefine({id:'cave_mushroom',realm:'cave',wallH:1,parent:'ilalim',name:'Gubat ng Kabute',sub:'The giant mushroom forest',w:40,h:30,bg:'#0a0812',base:[K_WALL,2],edgeK:K_WALL,hello:'The Mushroom Forest. Something scratches inside the walls.',
+  ops:[['ell',20,15,18,12,K_G2,0],['hell',20,10,11,5,1],['rect',0,13,3,16,K_PATH,0],['rect',36,13,39,16,K_PATH,0],['path',[[0,14.5],[39,14.5]],2]],
+  stairs:[[19,15,2]],
+  props:[['house',8,6,3],['house',26,6,4],['lamp',16,12],['lamp',24,12],['shroom',12,20,0],['shroom',28,20,1],['tablet',33,20]],
+  scatter:[['shroom',14],['crys',4]],spots:[[8,20,'kabutengasul'],[20,24,'kabutengasul'],[30,22,'kabutengasul'],[20,7,'kristalpula']],
+  npcs:[{k:'lolakabute',name:'Lola Kabute',x:20,y:9.4,acc:'lantern',o:O_(3,6,0,6,3,0,3),say:()=>['Something comes through here at night. A goat, walking backwards! The Sigbin.','It never eats anything. It just carries water from the drips… and squeezes into a crack in the north wall.'],think:()=>'I think the Sigbin is helping someone.'}],
+  acts:[{x:33.5,y:20.8,r:16,label:'📖 Read tablet',fn:()=>rmTablet('cave',1)}],
+  shadow:{r:'cave',need:4,kind:'goat',path:[[4,15],[12,18],[22,20],[30,17],[34,10]],end:()=>{stClue('cave','The Sigbin pushed water through a crack in the north wall. From inside, a weak voice said “Rosa?” Dodong is alive!');stGo('cave',5)}},
+  exits:[{side:'w',r:[13,16],to:'cave_mines',at:[37.6,15.5],d:1},{side:'e',r:[13,16],to:'cave_embers',at:[1.6,15],d:2}],signs:[[20,3,'GUBAT NG KABUTE']]});
+rmDefine({id:'cave_embers',realm:'cave',wallH:1,parent:'ilalim',name:'Lawa ng Baga',sub:'The lake of embers',w:40,h:30,bg:'#120806',base:[K_WALL,2],edgeK:K_WALL,liquid:'lava',dark:.42,hello:'The Lake of Embers glows red. The forge has gone wild.',
+  ops:[['ell',20,15,18,12,K_GROUND,0],['ell',20,17,9,5,K_LIQ,0],['bridge',[[11,17.5],[29,17.5]],2,0],['rect',0,13,3,16,K_PATH,0],['rect',18,0,22,4,K_PATH,0],['ell',30,8,6,3,K_GROUND,1],['rect',8,4,17,5,K_VOID,0],['rect',8,7,17,8,K_LIQ,0],['rect',8,6,19,6,K_PATH,0],['path',[[1,14.5],[11,17]],2],['path',[[29,17],[33,14],[20,8],[20,0]],2]],
+  stairs:[[31,10,2]],
+  props:[['vent',8,24],['vent',32,24],['scaffold',4,6],['lamp',14,9],['lamp',24,5],['tablet',8,10]],
+  scatter:[['crys',5],['vent',3]],spots:[[12,24,'salamin'],[28,23,'salamin'],[34,7,'salamin']],
+  pz:[['fire',26,9],['thorn',15,6],['pillar',13,6]],
+  npcs:[{k:'apoy',name:'Panday Apoy',x:28,y:8.4,acc:'lantern',o:O_(4,0,0,2,0,2,0,0,0),say:()=>{const s=stStep('cave');if(s===5&&pzGet(RM.cave_embers,RM.cave_embers.pzs[0])){givePow('blaze');stGo('cave',6);return['You put out my forge before it burned the whole cave! Salamat.','Don Ramil made me build his digging drills. I did not know what he was digging. Take Sindi: fire you can control.','His dig is behind the thorns and the old pillar, west of here.']}
+      if(s===5)return['The forge! It is out of control! If only it would rain down here!'];return['Hot enough for you?']},think:()=>'Ramil paid me in gold that smelled like roots.'},
+    {k:'apoysell',name:'Batang Panday',x:22,y:20.4,acc:'lantern',o:O_(2,1,4,1,1,1,1,0,0),sell:{cats:['ilalim'],e:'🔥',bg:'#8a3a1a',sub:'Cave goods'},lines:['I buy crystals, glass and mushrooms!']}],
+  acts:[{x:10.5,y:6.4,r:16,label:'🔎 Search the secret dig',ok:()=>pzGet(RM.cave_embers,RM.cave_embers.pzs[1])&&pzGet(RM.cave_embers,RM.cave_embers.pzs[2])&&stStep('cave')===6,fn:()=>{stClue('cave','Ramil’s secret dig: golden roots cut and stacked, and a map to the Heart of the Balete. The tunnel collapse was on purpose.');stGo('cave',7)}},
+    {x:8.5,y:10.8,r:16,label:'📖 Read tablet',fn:()=>rmTablet('cave',2)}],
+  exits:[{side:'w',r:[13,16],to:'cave_mushroom',at:[37.6,14.5],d:1},{side:'n',r:[18,22],to:'cave_heart',at:[18,27.4],d:3}],signs:[[20,23.6,'LAWA NG BAGA']],
+  glowFx(t){const R=RM.cave_embers,ts=t/1000;for(let i=0;i<R.liq.length;i+=7){const[x,y]=R.liq[i];drawRadial(x*T+8,y*T+8,26,'255,110,40',.14+.06*Math.sin(ts*1.5+x*.7+y),0)}}});
+rmDefine({id:'cave_heart',realm:'cave',wallH:1,parent:'ilalim',name:'Puso ng Balete',sub:'The heart of the world tree',w:36,h:30,bg:'#060a08',base:[K_WALL,2],edgeK:K_WALL,hello:'The Heart of the Balete. Rubble seals a chamber in the north.',
+  ops:[['ell',18,17,15,11,K_G2,0],['ell',18,10,8,4,K_GROUND,1],['rect',16,3,20,5,K_GROUND,1],['rect',16,26,20,29,K_PATH,0],['path',[[18,29],[18,10]],2]],
+  stairs:[[17,13,3]],
+  props:[['heart',14,-1],['lamp',12,18],['lamp',24,18],['tablet',6,20],['tablet',30,20]],
+  scatter:[['shroom',6],['crys',6]],spots:[[8,22,'kabutengasul'],[28,22,'kristalpula']],way:[24,24],
+  pz:[['torch',10,15,'heart'],['torch',26,15,'heart'],['torch',18,20,'heart'],['gate','heart',17,6,19,6,null,'roots']],
+  npcs:[{k:'dodong',name:'Dodong',x:18,y:4.4,acc:'lantern',show:()=>!stDoneR('cave'),o:O_(4,0,0,3,0,1,0,0,0),say:()=>{if(stStep('cave')===7){stGo('cave',8);rmFinish('cave',8000,'ilawrosa','rescued Dodong and exposed Don Ramil!');
+      return['Light! Is someone there? I am Dodong!','Ramil caved in the tunnel to bury me after I saw him cutting the golden roots. The Sigbin found me and brought me water every night.','Tell Rosa I am coming home. And tell the guild about Ramil.','✨ Reward: 8,000 🪙, 🪔 Lampara ni Rosa and 10 💎 tokens.']}return['(Behind the rubble, someone is breathing.)']},think:()=>'Rosa… I kept your face in my mind every night.'},
+    {k:'lolougat',name:'Lolo Ugat',x:22,y:11.4,acc:'lantern',o:O_(0,0,8,3,0,1,0,0,0),say:()=>['The three torches guard the heart. Light them, and the roots will open.'],think:()=>'Someone is trapped behind the roots. I can hear him.'}],
+  acts:[{x:6.5,y:20.8,r:16,label:'📖 Read tablet',fn:()=>rmTablet('cave',3)},{x:30.5,y:20.8,r:16,label:'📖 Read tablet',fn:()=>rmTablet('cave',4)}],
+  exits:[{side:'s',r:[16,20],to:'cave_embers',at:[20,1.6],d:0}],signs:[[24,25,'PUSO NG BALETE']]});
+rmAddNpc('ilalim',{k:'dodong2',name:'Dodong',x:12,y:26,acc:'lantern',show:()=>stDoneR('cave'),o:O_(4,0,0,3,0,1,0,0,0),lines:['Free at last! Rosa and I are going to open a little noodle stall. No more mines.']});
 
-/* the moon flight: ride the Lunar Kirin on the Peak at night */
-function RM_MOON_TARGET(){if(me.scene!=='b5'||me.mount!=='bakunawa')return null;if(nightK()<.5)return{kind:'rm',label:'🌙 Moon is not up',fn:()=>toast('🌙 Wait for night','The moonbeam only reaches the Peak at night. Come back after sunset.')};
-  return{kind:'rm',label:'🌙 Fly to the Moon',fn:()=>{try{sfx('ann')}catch(e){}myBubble={t:'🦌 To the Moon!',time:performance.now()};rmGo('moon_gate',[32,31],3)}}}
-
-/* =============================== KALANGITAN (sky): 4 new maps =============================== */
-rmItem('gintonguhay','Gintong Uhay','🌾',20,'common','sky','A golden ear of cloud rice from the terraces. Tala in Kalangitan buys sky goods.');
-rmItem('perlasulap','Perlas ng Ulap','🫧',55,'uncommon','sky','A pearl made of hardened cloud. It floats if you let go of it.');
-rmItem('kidlatbato','Batong Kidlat','⚡',130,'rare','sky','A thunderstone from the Storm Spire. It crackles when it rains.');
-rmTrophy('balahibongaraw','Balahibo ng Araw','🪶','A golden feather of the Minokawa, warm as the morning sun.');
-RM_QUEST.sky={e:'☀️',piece:'Sun Feather',where:'the Minokawa’s nest',rgb:'255,230,140',relics:['sf1','sf2','sf3','sf4'],coins:12000,prize:'balahibongaraw',
-  ask:'Every eclipse, the Minokawa sheds four Sun Feathers. Without them, the sun cannot rise over the clouds.',hint:'They drift down on the Cloud Terraces, the Sky Harbor, the Storm Spire and around this eyrie.',
-  win:'You lay the four Sun Feathers in the great nest. The clouds part, the sun and moon shine side by side, and a golden feather drifts down into your hands.',news:'returned the Sun Feathers to the Minokawa!',doneT:'The sun shines on Kalangitan',doneS:'The Minokawa remembers your kindness.'};
-RM_RELICS.push({id:'sf1',q:'sky',sc:'sky_terraces',x:60,y:11},{id:'sf2',q:'sky',sc:'sky_harbor',x:67,y:28},{id:'sf3',q:'sky',sc:'sky_spire',x:18,y:26},{id:'sf4',q:'sky',sc:'sky_eyrie',x:54,y:20});
-rmDefine({id:'sky_terraces',realm:'sky',parent:'sky',name:'Hagdang Palayan ng Ulap',sub:'Rice terraces in the clouds',w:76,h:50,bg:'#5a90d8',base:[K_VOID,0],
-  hello:'Hagdang Palayan ng Ulap: rice terraces carved into the clouds, like Banaue in the sky. Water spills from paddy to paddy in little waterfalls.',
-  ops:[['ell',38,26,35,21,K_GROUND,1],['hset',0,0,75,31,2],['hset',0,0,75,21,3],['rect',14,13,26,17,K_LIQ,3],['rect',42,13,56,17,K_LIQ,3],['rect',44,18,58,21,K_LIQ,3],['rect',8,24,30,28,K_LIQ,2],['rect',46,24,66,31,K_LIQ,2],['rect',18,38,30,42,K_LIQ,1],
-    ['rect',66,36,75,39,K_PATH,1],['path',[[38,50],[38,4]],2],['path',[[38,40],[66,37.5]],2]],
-  stairs:[[37,31,2],[37,21,2]],
-  props:[['house',8,33,0],['house',13,35,1],['house',52,34,2],['house',58,33,0],['house',31,23,1],['mill',31,35],['mill',45,35],['stall',34,44],['stall',42,44],['ped',38,8],
-    ['lamp',35,24],['lamp',40,24],['lamp',35,33],['lamp',40,33],['lamp',35,43],['lamp',40,43],['lamp',35,12],['lamp',40,12]],
-  scatter:[['tree',14]],spots:[[12,30,'gintonguhay'],[50,22,'gintonguhay'],[27,19,'gintonguhay'],[61,33,'gintonguhay'],[24,36,'perlasulap'],[56,9,'perlasulap']],spawn:[38,45],
-  npcs:[{k:'magsasaka',name:'Magsasaka Ulan',x:30,y:45.4,acc:'halo',o:O_(2,0,0,3,2,1,2,0,0),lines:['Rice grows best above the clouds. The sun is closer and the rain is free!','Each terrace spills into the one below. My grandfather carved them with a feather and a lot of patience.','To the east is the Sky Harbor, where the balangay boats sail between the islands.']}],
-  gates:[{x:38,y:47,to:'sky',label:'☁ Back to Kalangitan',back:1}],
-  exits:[{side:'e',r:[36,39],to:'sky_harbor',at:[1.8,20.5],d:2}],signs:[[38,3.4,'HAGDANG PALAYAN'],[72,35.2,'Sky Harbor →']]});
-rmDefine({id:'sky_harbor',realm:'sky',parent:'sky',name:'Daungan ng Langit',sub:'The sky harbor of the balangay boats',w:80,h:48,bg:'#5a90d8',base:[K_VOID,0],
-  hello:'Daungan ng Langit, the Sky Harbor! Balangay boats with cloud sails are moored at the piers. North, a bridge leads toward the Storm Spire.',
-  ops:[['ell',40,26,16,11,K_GROUND,1],['ell',14,20,8,6,K_GROUND,1],['ell',66,30,9,7,K_G2,1],['hell',66,28,5,4,2],['ell',40,7,9,5,K_GROUND,1],['ell',40,26,5,3.4,K_PLAZA,1],
-    ['bridge',[[21,22.5],[26,22.5]],2,1],['bridge',[[54,30.5],[58,30.5]],2,1],['bridge',[[40.5,11.5],[40.5,16]],2,1],['rect',0,19,7,22,K_PATH,1],['rect',38,0,42,3,K_PATH,1],
-    ['bridge',[[33,36.5],[33,42]],2,1],['bridge',[[47,36.5],[47,42]],2,1],['bridge',[[66,36.5],[66,42]],2,1],
-    ['path',[[7,20.5],[14,21],[26,22.5],[40,26],[54,30.5]],2],['path',[[40,16],[40,26]],2],['path',[[40,2],[40,12]],2]],
-  plz:[{x:40,y:26,rx:5,ry:3.4}],stairs:[[66,32,2]],
-  props:[['boat',34,38],['boat',48,38],['boat',60,38],['house',27,27,0],['house',49,27,1],['stall',33,20],['stall',47,20],['mill',16,17],['lamp',35,24],['lamp',45,24],['lamp',35,29],['lamp',45,29],['lamp',39,13],['lamp',42,13],['tree',44,6],['tree',36,6]],
-  scatter:[['tree',6]],spots:[[12,22,'perlasulap'],[69,28,'perlasulap'],[38,6,'gintonguhay']],
-  npcs:[{k:'habagat',name:'Kapitan Habagat',x:40,y:33.4,acc:'halo',o:O_(0,0,0,0,0,1,0,0,0),lines:['Ahoy! I sail the balangay between the sky islands. The wind is my oar.','The east isle has a little hill. Something golden landed there during the last eclipse.']},
-    {k:'ateulap',name:'Ate Ulap',x:33,y:21.6,acc:'halo',o:O_(1,2,3,5,5,0,5),sell:{cats:['sky'],e:'☁️',bg:'#3a7ab8',sub:'Sky goods · buys cloud rice, cloud pearls, thunderstones and more'},lines:['Welcome to my stall! I buy anything from the sky.','Cloud rice from the terraces, cloud pearls, thunderstones from the spire. I pay well!']}],
-  exits:[{side:'w',r:[19,22],to:'sky_terraces',at:[73,37.5],d:1},{side:'n',r:[38,42],to:'sky_spire',at:[32,53.4],d:3}],signs:[[40,22,'DAUNGAN NG LANGIT'],[40,1.2,'↑ Storm Spire']]});
-rmDefine({id:'sky_spire',realm:'sky',parent:'sky',name:'Tore ng Unos',sub:'The Storm Spire',w:64,h:56,bg:'#4a78c0',base:[K_VOID,0],
-  hello:'Tore ng Unos, the Storm Spire. Thunder rolls around its tiers. Climb all the way up to find the path to the Minokawa’s eyrie.',
-  ops:[['ell',32,36,24,17,K_GROUND,1],['ell',32,26,16,10,K_GROUND,2],['ell',32,17,10,6,K_PLAZA,3],['rect',35,0,38,12,K_PATH,3],['rect',30,50,34,55,K_PATH,1],
-    ['path',[[32,55],[32,44],[20,40],[20,34]],2],['path',[[20,31],[24,25],[40,25],[40,22]],2]],
-  plz:[{x:32,y:17,rx:10,ry:6}],stairs:[[20,32,2],[40,20,2]],ledges:[[16,18,30]],
-  props:[['spire',28,8],['house',42,26,2],['lamp',26,14],['lamp',39,14],['lamp',30,42],['lamp',34,42],['lamp',22,29],['lamp',38,23]],
-  scatter:[['tree',10]],spots:[[24,16,'kidlatbato'],[40,17,'kidlatbato'],[30,21,'kidlatbato'],[12,40,'perlasulap']],
-  npcs:[{k:'kidlat',name:'Bantay Kidlat',x:34,y:20.6,acc:'halo',o:O_(3,0,8,0,0,1,0,0,0),lines:['I guard the spire. When lightning strikes the top, I catch the thunderstones that fall.','The path north leads to the eyrie of the Minokawa. Go gently. It is a very big bird.']}],
-  exits:[{side:'s',r:[30,34],to:'sky_harbor',at:[40,1.8],d:0},{side:'n',r:[35,38],to:'sky_eyrie',at:[36,45.4],d:3}],signs:[[32,10,'TORE NG UNOS']],
-  glowFx(t){const k=(t/1000)%7;if(k<.18||(k>.32&&k<.4)){ctx.fillStyle=`rgba(255,255,255,${k<.18?.22:.12})`;ctx.fillRect(camX-50,camY-50,2000,2000);ctx.strokeStyle='rgba(255,255,220,.9)';ctx.lineWidth=1;ctx.beginPath();let x=29.5*T,y=8.5*T-80;ctx.moveTo(x,y);for(let i=0;i<6;i++){x+=(hr(i,Math.floor(t/7000),31)-.5)*14;y+=10;ctx.lineTo(x,y)}ctx.stroke()}}});
-rmDefine({id:'sky_eyrie',realm:'sky',parent:'sky',name:'Pugad ng Minokawa',sub:'The eyrie of the Minokawa',w:72,h:48,bg:'#5a90d8',base:[K_VOID,0],
-  hello:'Pugad ng Minokawa: the great nest above the world, where the sun and the moon pass close by. Bring the Sun Feathers to the nest.',
-  ops:[['ell',36,29,30,17,K_GROUND,1],['ell',36,23,20,11,K_G2,2],['ell',36,16,13,6,K_PLAZA,3],['rect',34,44,38,47,K_PATH,1],['path',[[36,47],[36,22]],2]],
-  plz:[{x:36,y:16,rx:13,ry:6}],stairs:[[35,33,3],[35,21,3]],
-  props:[['nest',30,10],['lamp',28,18],['lamp',44,18],['lamp',32,30],['lamp',40,30],['lamp',30,40],['lamp',42,40]],
-  scatter:[['tree',12]],spots:[[20,30,'perlasulap'],[52,32,'gintonguhay']],way:[44,36],
-  npcs:[{k:'silay',name:'Babaylan Silay',x:40,y:18.6,acc:'halo',o:O_(1,4,6,6,2,0,2),lines:['I am Silay, priestess of the Minokawa. Its wings are so wide they can hide the sun.','When the Minokawa is restless it swallows the moon, and we bang pots to make it spit it out again!','Bring the four Sun Feathers and lay them in the nest. Then the sky will shine again.']}],
-  acts:[{x:33.5,y:16.5,r:26,label:()=>rmQuestDone('sky')?'☀️ Sun Feathers':'☀️ Lay the feathers',fn:()=>rmQuestAct('sky')}],
-  exits:[{side:'s',r:[34,38],to:'sky_spire',at:[36.5,1.6],d:0}],signs:[[36,8.4,'PUGAD NG MINOKAWA']],
-  glowFx(t){const ts=t/1000;drawRadial(9*T,7*T,60,'255,210,110',.55,0);drawRadial(9*T,7*T,22,'255,250,220',.9,0);drawRadial(63*T,7*T,50,'200,220,255',.45,0);drawRadial(63*T,7*T,18,'250,252,255',.85,0)}});
-RM.sky_eyrie.anim=[{y:27*T,draw:t=>{const S=skySprites();ctx.drawImage(S.ped,36*T-8,27*T-22+16,32,22);drawLegendAt(ctx,'minokawa','idle',t/1000,36*T+8,27*T-3,1)}}];RM.sky_eyrie.s.map[26*72+36]=26;
-
-/* =============================== KAILALIMAN (Sigbin): 4 new maps =============================== */
-rmItem('kristalpula','Pulang Kristal','🔴',70,'uncommon','ilalim','A red crystal from the deep mines. Liwanag in Ilalim buys cave goods.');
-rmItem('salamin','Salaming Bulkan','🖤',150,'rare','ilalim','Volcanic glass from the Lake of Embers, black and sharp as a mirror.');
-rmItem('kabutengasul','Asul na Kabute','🍄',20,'common','ilalim','A blue mushroom from the Mushroom Forest. It glows when you whisper to it.');
-rmTrophy('pusongbalete','Buto ng Balete','🌰','A seed from the Heart of the Balete, the world tree under the mountain. It is warm, like something alive.');
-RM_QUEST.cave={e:'🌿',piece:'Golden Root',where:'the Heart of the Balete',rgb:'150,255,190',relics:['rg1','rg2','rg3','rg4'],coins:12000,prize:'pusongbalete',
-  ask:'The world tree’s heart is fading. Four of its golden roots were torn away when the mines were dug.',hint:'Look in the Crystal Mines, the Mushroom Forest, the Lake of Embers and around this cavern.',
-  win:'You press the four Golden Roots back into the Heart of the Balete. Light races up through the roots, the whole cavern breathes, and the tree gives you one of its seeds.',news:'healed the Heart of the Balete!',doneT:'The Balete is healed',doneS:'Its roots glow with new light.'};
-RM_RELICS.push({id:'rg1',q:'cave',sc:'cave_mines',x:30,y:18},{id:'rg2',q:'cave',sc:'cave_mushroom',x:56,y:15},{id:'rg3',q:'cave',sc:'cave_embers',x:60,y:12},{id:'rg4',q:'cave',sc:'cave_heart',x:12,y:30});
-function rmRails(g,fr,pts){for(let i=0;i<pts.length-1;i++){const[a,b]=pts[i],[c,d]=pts[i+1],L=Math.hypot(c-a,d-b)*32;for(let k=0;k<L;k+=10){const x=(a+(c-a)*k/L)*32,y=(b+(d-b)*k/L)*32;fr(x-6,y-2,12,5,'#4a3220')}
-  for(let k=0;k<L;k++){const x=(a+(c-a)*k/L)*32,y=(b+(d-b)*k/L)*32,h=Math.abs(c-a)>Math.abs(d-b);fr(h?x:x-5,h?y-5:y,2,2,'#9a90b0');fr(h?x:x+4,h?y+4:y,2,2,'#9a90b0')}}}
-rmDefine({id:'cave_mines',realm:'cave',parent:'ilalim',name:'Minahan ng Kristal',sub:'The crystal mines',w:72,h:50,bg:'#0a0812',base:[K_WALL,2],edgeK:K_WALL,
-  hello:'Minahan ng Kristal: the old crystal mines below Ilalim. Rails run through the tunnels, and red crystals glitter in the raised hall.',
-  ops:[['ell',14,26,10,8,K_GROUND,0],['rect',22,33,31,35,K_PATH,0],['ell',38,38,9,6,K_GROUND,0],['rect',46,33,50,35,K_PATH,0],['ell',58,30,11,9,K_GROUND,0],['ell',38,20,12,8,K_G2,1],['rect',36,28,40,33,K_GROUND,0],['rect',66,28,71,32,K_PATH,0]],
-  stairs:[[37,27,2]],
-  props:[['scaffold',44,15],['cart',20,30],['cart',54,26],['lamp',10,22],['lamp',18,22],['lamp',26,32],['lamp',34,36],['lamp',42,36],['lamp',52,32],['lamp',62,26],['lamp',30,16],['lamp',46,21],['mon',38,13]],
-  scatter:[['crys',14,[K_GROUND,K_G2]],['shroom',4,[K_GROUND]]],
-  spots:[[34,16,'kristalpula'],[44,24,'kristalpula'],[61,34,'kristalpula'],[10,24,'kabutengasul'],[38,41,'kristal']],
-  npcs:[{k:'piko',name:'Mang Piko',x:15,y:29.4,acc:'lantern',o:O_(4,0,0,0,0,1,0,0,0),lines:['These mines are older than Ilalim. The Sigbin dug the first tunnel, so they say.','Red crystals grow in the raised hall. Take the stairs up from the pit.','East through the tunnel is the Mushroom Forest. Mind the spores, they make you sneeze glitter.']}],
-  gates:[{x:8,y:24,to:'ilalim',label:'⛏ Back to Ilalim',back:1}],
-  exits:[{side:'e',r:[28,32],to:'cave_mushroom',at:[1.8,26],d:2}],signs:[[38,10.4,'MINAHAN NG KRISTAL']],
-  decor(g,fr){rmRails(g,fr,[[6,31],[22,34],[31,34],[38,38],[50,34],[58,30],[70,30]])}});
-rmDefine({id:'cave_mushroom',realm:'cave',parent:'ilalim',name:'Gubat ng Kabute',sub:'The giant mushroom forest',w:76,h:52,bg:'#0a0812',base:[K_WALL,2],edgeK:K_WALL,
-  hello:'Gubat ng Kabute: a forest of giant glowing mushrooms, climbing up in terraces of moss.',
-  ops:[['ell',38,28,34,21,K_G2,0],['hell',38,20,24,10,1],['hell',38,14,14,5,2],['ell',58,38,6,4,K_LIQ,0],['rect',0,24,5,28,K_PATH,0],['rect',70,24,75,28,K_PATH,0],
-    ['path',[[0,26],[20,31],[38,33],[56,31],[75,26]],2],['path',[[38,33],[38,10]],2]],
-  stairs:[[37,30,2],[37,19,2]],ledges:[[52,55,28]],
-  props:[['house',20,17,3],['house',50,17,4],['house',12,30,3],['stall',30,24],['lamp',35,22],['lamp',41,22],['lamp',35,12],['lamp',41,12],['lamp',20,32],['lamp',56,32],['shroom',28,13,0],['shroom',48,13,1],['shroom',24,40,1],['shroom',52,42,0]],
-  scatter:[['shroom',22],['crys',6]],
-  spots:[[16,36,'kabutengasul'],[30,28,'kabutengasul'],[46,26,'kabutengasul'],[62,30,'kabutengasul'],[40,8,'kristalpula']],
-  npcs:[{k:'lolakabute',name:'Lola Kabute',x:38,y:13.6,acc:'lantern',o:O_(3,6,0,6,3,0,3),lines:['Welcome, welcome! Mind the caps, they are older than me.','The blue mushrooms only glow when somebody talks to them. So I talk to them all day.','Past the east tunnel the air gets hot. That is the Lake of Embers.']},
-    {k:'batakabute',name:'Totoy Kabute',x:24,y:34.6,o:O_(2,1,4,1,1,1,1,0,0),lines:['I climbed the biggest mushroom once! Then it sneezed.','Lola says there is a golden root on the east terrace. You have to jump down from the top to reach the bottom bit.']}],
-  exits:[{side:'w',r:[24,28],to:'cave_mines',at:[69.6,30],d:1},{side:'e',r:[24,28],to:'cave_embers',at:[1.8,24],d:2}],signs:[[38,8.4,'GUBAT NG KABUTE']]});
-rmDefine({id:'cave_embers',realm:'cave',parent:'ilalim',name:'Lawa ng Baga',sub:'The lake of embers',w:72,h:48,bg:'#120806',base:[K_WALL,2],edgeK:K_WALL,liquid:'lava',dark:.42,
-  hello:'Lawa ng Baga: a lake of glowing lava. Stone bridges cross it. Keep to the path!',
-  ops:[['ell',36,24,32,19,K_GROUND,0],['ell',36,26,16,9,K_LIQ,0],['ell',14,16,9,6,K_GROUND,1],['ell',58,14,9,6,K_GROUND,1],
-    ['bridge',[[20,26.5],[52,26.5]],2,0],['bridge',[[36,17],[36,35]],2,0],['rect',0,22,5,26,K_PATH,0],['rect',34,0,38,6,K_PATH,0],
-    ['path',[[0,24],[20,26.5]],2],['path',[[52,26.5],[60,32]],2],['path',[[36,17],[36,0]],2],['path',[[36,35],[36,42]],2]],
-  stairs:[[14,21,2],[58,19,2]],
-  props:[['vent',10,34],['vent',24,38],['vent',48,38],['vent',62,34],['vent',20,10],['vent',52,9],['lamp',34,8],['lamp',38,8],['lamp',34,40],['lamp',38,40],['scaffold',62,28]],
-  scatter:[['crys',8],['vent',4]],
-  spots:[[22,35,'salamin'],[50,35,'salamin'],[12,14,'kristalpula'],[30,8,'salamin']],
-  npcs:[{k:'apoy',name:'Panday Apoy',x:60,y:33.6,acc:'lantern',o:O_(4,0,0,2,0,2,0,0,0),sell:{cats:['ilalim'],e:'🔥',bg:'#8a3a1a',sub:'Cave goods · buys crystals, volcanic glass and mushrooms'},lines:['Hot enough for you? I forge with lava. No coal needed!','Volcanic glass from the lake shore makes the sharpest tools. I buy it, and every other cave good too.']}],
-  exits:[{side:'w',r:[22,26],to:'cave_mushroom',at:[74.2,26],d:1},{side:'n',r:[34,38],to:'cave_heart',at:[32,45.4],d:3}],signs:[[36,15.6,'LAWA NG BAGA']],
-  glowFx(t){const R=RM.cave_embers,ts=t/1000;for(let i=0;i<R.liq.length;i+=9){const[x,y]=R.liq[i];drawRadial(x*T+8,y*T+8,26,'255,110,40',.14+.06*Math.sin(ts*1.5+x*.7+y),0)}}});
-rmDefine({id:'cave_heart',realm:'cave',parent:'ilalim',name:'Puso ng Balete',sub:'The heart of the world tree',w:64,h:48,bg:'#060a08',base:[K_WALL,2],edgeK:K_WALL,
-  hello:'Puso ng Balete: the roots of the world tree fill this cavern, and its heart glows softly… but it is fading.',
-  ops:[['ell',32,26,27,19,K_G2,0],['ell',32,22,16,10,K_GROUND,1],['ell',32,18,9,6,K_PLAZA,2],['rect',30,43,34,47,K_PATH,0],['ell',12,34,4,3,K_LIQ,0],['ell',52,34,4,3,K_LIQ,0],['path',[[32,47],[32,24]],2]],
-  plz:[{x:32,y:18,rx:9,ry:6}],stairs:[[31,31,3],[31,23,3]],
-  props:[['heart',28,9],['lamp',24,24],['lamp',40,24],['lamp',28,36],['lamp',36,36],['crys',14,26,0],['crys',50,26,1]],
-  scatter:[['shroom',8],['crys',8]],spots:[[20,38,'kabutengasul'],[44,38,'kristalpula']],way:[40,40],
-  npcs:[{k:'lologugat',name:'Lolo Ugat',x:37,y:18.6,acc:'lantern',o:O_(0,0,8,3,0,1,0,0,0),lines:['I have tended the Balete for longer than I can remember. Its heart beats once every hundred years.','When the miners dug too deep, four Golden Roots were torn away. Without them, the heart is going dim.','Bring them back and press them into the heart. Please.']}],
-  acts:[{x:32,y:16.4,r:26,label:()=>rmQuestDone('cave')?'🌿 The Balete glows':'🌿 Return the roots',fn:()=>rmQuestAct('cave')}],
-  exits:[{side:'s',r:[30,34],to:'cave_embers',at:[36,1.6],d:0}],signs:[[32,7,'PUSO NG BALETE']]});
-
-/* =============================== KAHARIAN NG KATAW (Axolotl): 3 new maps =============================== */
-rmItem('damongdagat','Damong-dagat','🌿',16,'common','deep','Soft seagrass from the coral gardens. Ate Perla in Bayan ng Kataw buys sea goods.');
-rmItem('gintongkabibe','Gintong Kabibe','🐚',65,'uncommon','deep','A golden shell, polished by the tides.');
-rmItem('perlangitim','Itim na Perlas','⚫',160,'rare','deep','A black pearl from the galleon graveyard. Very rare, very beautiful.');
-rmTrophy('kabibengreyna','Kabibe ng Reyna','🪸','The queen’s shell. Hold it to your ear and you hear the whole sea singing.');
-RM_QUEST.sea={e:'🫧',piece:'Tide Pearl',where:'the Palace of the Kataw',rgb:'190,240,255',relics:['tp1','tp2','tp3'],coins:10000,prize:'kabibengreyna',
-  ask:'The three Tide Pearls keep the sea calm. A storm scattered them, and now the currents are restless.',hint:'One is in the Coral Gardens, one at the Galleon Graveyard, and one somewhere around this palace.',
-  win:'You place the three Tide Pearls in the throne’s shell. The currents settle, the coral glows, and the King gives you the Queen’s Shell.',news:'calmed the sea with the Tide Pearls!',doneT:'The sea is calm',doneS:'The Kataw sing your name.'};
-RM_RELICS.push({id:'tp1',q:'sea',sc:'sea_coral',x:36,y:9},{id:'tp2',q:'sea',sc:'sea_galleon',x:66,y:18},{id:'tp3',q:'sea',sc:'sea_palace',x:44,y:44});
-rmDefine({id:'sea_coral',realm:'sea',parent:'deep',wet:1,name:'Hardin ng Korales',sub:'The coral gardens',w:72,h:48,bg:'#04162c',base:[K_VOID,0],
-  hello:'Hardin ng Korales: terraces of living coral, giant clams and swaying seagrass. Your Axolotl swims happily here.',
-  ops:[['ell',36,24,33,21,K_GROUND,1],['hell',36,16,22,9,2],['hell',36,11,12,4,3],['kell',16,30,9,6,K_G2],['kell',54,32,9,5,K_G2],['ell',36,34,5,3,K_LIQ,1],['rect',0,26,4,30,K_PATH,1],['rect',68,22,71,26,K_PATH,1],
-    ['path',[[2,28],[20,28],[36,27],[54,25],[71,24]],2],['path',[[36,27],[36,8]],2]],
-  stairs:[[35,24,2],[35,14,2]],
-  props:[['house',50,27,1],['house',14,22,0],['lamp',33,26],['lamp',39,26],['lamp',33,18],['lamp',39,18],['clam',22,36],['clam',48,38],['clam',30,10]],
-  scatter:[['coral',30],['kelp',10],['clam',3]],
-  spots:[[14,32,'damongdagat'],[56,33,'damongdagat'],[28,18,'gintongkabibe'],[46,14,'gintongkabibe'],[8,26,'korales'],[62,24,'korales']],
-  npcs:[{k:'korales',name:'Ate Korales',x:30,y:29.6,acc:'fin',finC:'#ff8ab8',o:O_(2,4,8,6,6,0,6),lines:['Welcome to my garden! Every coral here was planted by hand. Well, by fin.','Swim up the terraces. At the very top there is a pearl that glows like the moon.','East, the old galleons lie where the storm left them.']}],
-  gates:[{x:6,y:26,to:'deep',label:'🌊 Back to the open sea',back:1}],
-  exits:[{side:'e',r:[22,26],to:'sea_galleon',at:[1.8,24],d:2}],signs:[[36,6.4,'HARDIN NG KORALES']]});
-rmDefine({id:'sea_galleon',realm:'sea',parent:'deep',wet:1,name:'Libingan ng Galyon',sub:'The galleon graveyard',w:76,h:50,bg:'#04122a',base:[K_VOID,0],
-  hello:'Libingan ng Galyon: three Manila galleons rest on the sloping sea floor, their treasure still aboard.',
-  ops:[['ell',38,26,35,22,K_GROUND,0],['hset',0,0,75,33,1],['hset',0,0,75,20,2],['rect',0,22,4,26,K_PATH,1],['rect',36,46,40,49,K_PATH,0],
-    ['path',[[0,24],[20,25],[38,28],[38,49]],2],['path',[[38,28],[38,10]],2]],
-  stairs:[[37,20,2],[37,33,2]],
-  props:[['galleon',10,8],['galleon',50,22],['galleon',14,36],['chest',30,14],['chest',64,30],['chest',30,44],['anchor',46,12],['anchor',60,40],['column',22,26,0],['column',26,24,1],['column',58,14,1],['lamp',36,30],['lamp',40,30],['lamp',36,18],['lamp',40,18]],
-  scatter:[['coral',18],['column',6],['kelp',6]],
-  spots:[[26,16,'barya'],[62,32,'barya'],[44,42,'gintongkabibe'],[20,44,'perlangitim']],
-  npcs:[{k:'barko',name:'Mang Barko',x:30,y:29.6,acc:'fin',finC:'#5aa8f8',o:O_(4,0,0,0,0,1,0,0,0),lines:['I salvage what the sea gives back. Coins, mostly. Sometimes a boot.','The galleons sailed from Manila to Acapulco, full of silk and silver. Three never made it.','Downhill to the south, the trench opens onto the Palace of the Kataw.']}],
-  exits:[{side:'w',r:[22,26],to:'sea_coral',at:[69.6,24],d:1},{side:'s',r:[36,40],to:'sea_palace',at:[32,1.6],d:0}],signs:[[38,6.4,'LIBINGAN NG GALYON']]});
-rmDefine({id:'sea_palace',realm:'sea',parent:'deep',wet:1,name:'Palasyo ng Kataw',sub:'The palace of the sea folk',w:64,h:52,bg:'#030e22',base:[K_VOID,0],
-  hello:'Palasyo ng Kataw: the shell palace of the sea folk, glowing at the bottom of the trench.',
-  ops:[['ell',32,28,28,21,K_GROUND,0],['rect',14,10,50,23,K_PLAZA,1],['rect',30,0,34,10,K_PATH,1],['ell',32,32,10,5,K_G2,0],['ell',14,40,4,3,K_LIQ,0],['ell',50,40,4,3,K_LIQ,0],['path',[[32,23],[32,46]],3],['path',[[35,10],[46,16],[46,22]],2]],
-  plz:[{x:32,y:17,rx:18,ry:7}],stairs:[[30,23,5]],
-  props:[['palace',25,12],['column',16,12,1],['column',48,12,1],['column',16,20,1],['column',48,20,1],['lamp',28,26],['lamp',36,26],['lamp',24,36],['lamp',40,36],['shrine',32,44]],
-  scatter:[['coral',16],['crys',6],['clam',2]],spots:[[20,30,'gintongkabibe'],[44,30,'perlangitim'],[10,36,'damongdagat']],way:[40,40],
-  npcs:[{k:'haringdagat',name:'Haring Dagat',x:35,y:20.6,acc:'crown',o:O_(1,0,8,6,6,1,6,0,0),lines:['I am the King of the Kataw. My queen, Alunsina, keeps our little town above. I keep the deep.','The Tide Pearls calm the currents. Without them, even the turtles get seasick.','Place all three in the shell of my throne and the sea will thank you.']}],
-  acts:[{x:29.5,y:20.4,r:26,label:()=>rmQuestDone('sea')?'🫧 The sea is calm':'🫧 Offer the pearls',fn:()=>rmQuestAct('sea')}],
-  exits:[{side:'n',r:[30,34],to:'sea_galleon',at:[38,48.4],d:3}],signs:[[32,8.6,'PALASYO NG KATAW']]});
-
-/* =============================== ISLA BIRINGAN (Sarimanok): 4 new maps =============================== */
-rmItem('tansong','Gong na Tanso','🔔',75,'uncommon','island','A little brass gong from Tugaya. Aling Dayang in Isla Biringan buys island goods.');
-rmItem('malong','Malong','🧣',60,'uncommon','island','A woven malong in red, yellow and green, the colours of the Maranao.');
-rmItem('isdanglanao','Isdang Lanao','🐟',24,'common','island','A fish from the lake shore of Biringan.');
-rmTrophy('sarimanokginto','Gintong Sarimanok','🐓','A golden Sarimanok figure, given by the Sultan of Biringan. It brings good fortune.');
-RM_QUEST.bir={e:'🪶',piece:'Golden Plume',where:'the Sarimanok’s nest',rgb:'255,220,120',relics:['gp1','gp2','gp3','gp4'],coins:12000,prize:'sarimanokginto',
-  ask:'The Sarimanok lost four golden plumes when it flew through the storm. Its nest is cold without them.',hint:'They fell on Torogan Hill, by Lake Lanao, in the Tugaya bazaar and near this nest.',
-  win:'You weave the four Golden Plumes into the nest. The rainbow falls shine brighter, and the Sultan sends you a golden Sarimanok of your own.',news:'brought the Golden Plumes home to the Sarimanok!',doneT:'The nest is warm',doneS:'The Sarimanok crows for you every morning.'};
-RM_RELICS.push({id:'gp1',q:'bir',sc:'bir_torogan',x:45,y:10},{id:'gp2',q:'bir',sc:'bir_lanao',x:30,y:26},{id:'gp3',q:'bir',sc:'bir_tugaya',x:63,y:14},{id:'gp4',q:'bir',sc:'bir_nest',x:46,y:22});
-rmDefine({id:'bir_torogan',realm:'bir',parent:'bir',name:'Burol ng Torogan',sub:'Torogan Hill and the Sultan’s house',w:72,h:48,bg:'#1e6e96',base:[K_VOID,0],
-  hello:'Burol ng Torogan: royal Maranao houses climb the hill in terraces. At the top lives the Sultan of Biringan.',
-  ops:[['ell',36,26,33,21,K_GROUND,1],['hell',36,20,24,11,2],['hell',36,13,13,5,3],['kell',8,34,7,6,K_G2],['ell',36,38,6,3.4,K_PLAZA,1],['rect',0,30,4,34,K_PATH,1],['rect',68,24,71,28,K_PATH,1],
-    ['path',[[0,32],[20,35],[30,38]],2],['path',[[42,38],[56,32],[71,26]],2],['path',[[36,44],[36,8]],2]],
-  plz:[{x:36,y:38,rx:6,ry:3.4}],stairs:[[35,30,2],[35,17,2]],
-  props:[['torogan',28,9,1],['torogan',16,16,0],['torogan',50,16,0],['house',6,26,0],['house',58,32,1],['house',16,38,2],['pole',30,37],['pole',42,37],['stall',46,41,0],['stall',26,41,1],
-    ['lamp',33,25],['lamp',39,25],['lamp',33,14],['lamp',39,14],['lamp',33,42],['lamp',39,42]],
-  scatter:[['palm',12,[K_G2,K_GROUND]]],spots:[[22,27,'malong'],[52,27,'malong'],[44,10,'tansong'],[10,36,'kabibe']],
-  npcs:[{k:'sultan',name:'Sultan sa Biringan',x:33,y:15.4,acc:'turban',o:O_(1,0,0,6,5,1,5,0,0),lines:['Assalamu alaikum, traveller. Welcome to Biringan, the city that others cannot see.','The Sarimanok is our guardian. Its golden plumes fell during the storm, and the nest at the summit grows cold.','Find all four plumes and bring them to the nest. I will reward you as a friend of my house.']},
-    {k:'baiamina',name:'Bai Amina',x:20,y:22.6,acc:'turban',o:O_(2,4,1,4,2,0,2),lines:['My malong took three months to weave. Every stripe is a story.','Through the west is Lake Lanao. Through the east is the Tugaya bazaar, the best brass in all the islands.']}],
-  gates:[{x:36,y:45,to:'bir',label:'⛵ Back to the port',back:1}],
-  exits:[{side:'w',r:[30,34],to:'bir_lanao',at:[73.6,30],d:1},{side:'e',r:[24,28],to:'bir_tugaya',at:[1.8,24],d:2}],signs:[[36,5.6,'BUROL NG TOROGAN'],[2,28.6,'← Lanao'],[70,22.6,'Tugaya →']]});
-rmDefine({id:'bir_lanao',realm:'bir',parent:'bir',name:'Baybay ng Lanao',sub:'The shore of Lake Lanao',w:76,h:50,bg:'#1e6e96',base:[K_VOID,0],
-  hello:'Baybay ng Lanao: stilt houses stand over the calm lake. A long pier leads to a tiny island in the middle.',
-  ops:[['ell',38,25,35,22,K_GROUND,1],['hset',52,0,75,33,2],['ell',30,26,18,13,K_LIQ,1],['ell',30,26,3.4,2.6,K_G2,1],['bridge',[[30,28],[30,40.5]],2,1],['kell',12,40,9,5,K_G2],['rect',72,28,75,32,K_PATH,2],
-    ['path',[[75,30],[57,30],[57,36],[40,42],[18,42]],2]],
-  stairs:[[56,33,2]],
-  props:[['stilt',10,20],['stilt',14,31],['stilt',24,9],['stilt',40,10],['stilt',44,30],['torogan',58,16,0],['house',64,24,1],['lamp',28,42],['lamp',33,42],['lamp',54,36],['lamp',60,30],['pole',56,26]],
-  scatter:[['palm',14]],spots:[[16,42,'isdanglanao'],[42,40,'isdanglanao'],[50,24,'isdanglanao'],[8,38,'kabibe']],
-  npcs:[{k:'manglanao',name:'Mang Lanao',x:24,y:43.4,acc:'turban',o:O_(3,0,0,2,0,1,0,0,0),lines:['Lake Lanao is old, older than the islands. They say a giant once lifted the land and the lake filled the hole.','Walk the pier to the little island. Something golden has been sitting there since the storm.']},
-    {k:'baisittie',name:'Bai Sittie',x:48,y:43.4,acc:'turban',o:O_(1,6,1,5,2,0,2),sell:{cats:['island'],e:'🐟',bg:'#1e7a8a',sub:'Island goods · buys fish, shells, brass, malong and more'},lines:['Fresh from the lake? I buy fish, shells, brass and cloth.','Sell to me or to Aling Dayang at the port. Same good prices!']}],
-  exits:[{side:'e',r:[28,32],to:'bir_torogan',at:[1.8,32],d:2}],signs:[[30,10.6,'LAWA NG LANAO']]});
-rmDefine({id:'bir_tugaya',realm:'bir',parent:'bir',name:'Pamilihan ng Tugaya',sub:'The brass and malong bazaar',w:72,h:48,bg:'#1e6e96',base:[K_VOID,0],
-  hello:'Pamilihan ng Tugaya: three streets of brassmakers and weavers stepping down the hill. Listen: you can hear the gongs!',
-  ops:[['ell',36,24,33,21,K_GROUND,1],['hset',0,0,71,30,2],['hset',0,0,71,17,3],['ell',36,40,7,3.6,K_PLAZA,1],['rect',0,22,4,26,K_PATH,2],['rect',34,0,38,5,K_PATH,3],
-    ['path',[[0,24],[71,24]],3],['path',[[4,36],[68,36]],3],['path',[[10,11],[62,11]],3],['path',[[36,47],[36,4]],2]],
-  plz:[{x:36,y:40,rx:7,ry:3.6}],stairs:[[35,30,2],[35,17,2],[55,30,2],[55,17,2],[16,30,2]],
-  props:[['stall',20,21,0],['stall',28,21,1],['stall',44,21,0],['stall',52,21,1],['stall',24,28,1],['stall',48,28,0],['stall',28,33,0],['stall',44,33,1],['house',16,6,0],['house',22,6,1],['house',46,6,2],['house',52,6,0],
-    ['pole',32,40],['pole',40,40],['lamp',33,27],['lamp',39,27],['lamp',33,14],['lamp',39,14],['lamp',20,36],['lamp',52,36]],
-  scatter:[['palm',10]],spots:[[18,25,'tansong'],[50,25,'tansong'],[26,12,'malong'],[46,37,'malong']],
-  npcs:[{k:'pandaytanso',name:'Panday Tanso',x:24,y:23.6,acc:'turban',o:O_(4,0,0,0,0,2,0,0,0),lines:['Bong! Bong! That is the sound of a good gong. Tugaya brass is the finest in the world.','Every piece is cast by hand, with patterns of okir. My grandfather made the Sultan’s kulintang.']},
-    {k:'baitugaya',name:'Bai Tugaya',x:33,y:41.4,acc:'turban',o:O_(2,2,8,4,1,0,1),sell:{cats:['island'],e:'🔔',bg:'#8a3030',sub:'Island goods · buys brass, malong, fish and shells'},lines:['Welcome to the bazaar! I buy brass, malong and anything else from the islands.','The summit path is north, up all the stairs. The rainbow falls are worth the climb.']}],
-  exits:[{side:'w',r:[22,26],to:'bir_torogan',at:[69.6,26],d:1},{side:'n',r:[34,38],to:'bir_nest',at:[32,45.4],d:3}],signs:[[36,44.4,'PAMILIHAN NG TUGAYA'],[36,1.6,'↑ Sarimanok’s Nest']]});
-rmDefine({id:'bir_nest',realm:'bir',parent:'bir',name:'Pugad ng Sarimanok',sub:'The summit nest and the rainbow falls',w:64,h:48,bg:'#1e6e96',base:[K_VOID,0],
-  hello:'Pugad ng Sarimanok: the golden nest on the summit, where rainbow waterfalls tumble down every terrace into the sea.',
-  ops:[['ell',32,27,28,19,K_GROUND,1],['hell',32,21,19,10,2],['hell',32,15,11,5,3],['rect',13,18,14,24,K_LIQ,2],['rect',13,26,14,40,K_LIQ,1],['rect',49,18,50,24,K_LIQ,2],['rect',49,26,50,40,K_LIQ,1],['rect',30,44,34,47,K_PATH,1],['path',[[32,47],[32,15]],2]],
-  stairs:[[31,31,3],[31,20,3]],
-  props:[['nest',25,9],['pole',24,17],['pole',40,17],['lamp',28,24],['lamp',36,24],['lamp',28,36],['lamp',36,36]],
-  scatter:[['palm',12]],spots:[[20,30,'malong'],[44,34,'tansong']],way:[40,38],
-  npcs:[{k:'bairinda',name:'Bai Rinda',x:36,y:16.6,acc:'turban',o:O_(1,2,1,6,6,0,6),lines:['I keep the nest warm while the Sarimanok flies. It has been cold since the storm.','Weave the four Golden Plumes back into the nest, and the Sarimanok will crow again.']}],
-  acts:[{x:28.5,y:15,r:26,label:()=>rmQuestDone('bir')?'🪶 The nest is warm':'🪶 Weave the plumes',fn:()=>rmQuestAct('bir')}],
-  exits:[{side:'s',r:[30,34],to:'bir_tugaya',at:[36,1.6],d:0}],signs:[[32,6.6,'PUGAD NG SARIMANOK']],
-  decor(g,fr){const C=['rgba(255,80,80,.18)','rgba(255,180,60,.18)','rgba(255,240,80,.18)','rgba(80,220,120,.18)','rgba(80,160,255,.18)','rgba(170,110,255,.18)'];
-    for(const cx of[13.5,49.5])for(let k=0;k<6;k++){const r=(150-k*7);for(let a=Math.PI*1.08;a<Math.PI*1.92;a+=.004){const x=cx*32+Math.cos(a)*r,y=34*32+Math.sin(a)*r*.7;fr(x,y,4,4,C[k])}}}});
-
-/* =============================== gates from the older realm maps =============================== */
-for(const[sc,x,y,to,at,label,c]of[['sky',22,32,'sky_terraces',[38,45],'☁ Cloud Terraces','255,250,200'],['ilalim',14,24,'cave_mines',[8,27],'⛏ Crystal Mines','140,230,255'],['deep',20,10,'sea_coral',[6,28],'🪸 Coral Gardens','160,240,255'],['bir',34,14,'bir_torogan',[36,42],'🏯 Torogan Hill','255,220,140']])rmGate({sc,x,y,to,at,label,c});
+/* =============================== gates from the older realm maps, and terraces =============================== */
+for(const[sc,x,y,to,at,label,c]of[['sky',22,32,'sky_terraces',[20,26],'☁ Cloud Terraces','255,250,200'],['ilalim',14,24,'cave_mines',[5,16],'⛏ Crystal Mines','140,230,255'],['deep',20,10,'sea_coral',[5,15],'🪸 Coral Gardens','160,240,255'],['bir',34,14,'bir_torogan',[22,28],'🏯 Torogan Hill','255,220,140']])rmGate({sc,x,y,to,at,label,c});
 for(const id of RM_IDS){const R=RM[id];for(const G of R.gates||[]){const back=RM_GATES.find(q=>q.to===id&&q.sc===G.to);rmGate({sc:id,x:G.x,y:G.y,to:G.to,at:back?[back.x,back.y+1.2]:G.at,label:G.label,c:RM_THEME[R.realm].spotC})}}
-/* polish of the older Biringan port: the upper town now sits on a raised terrace */
 rmTerrace('bir',{rects:[[0,0,39,7,1]],stairs:[[19,7,2]],face:[[150,104,70],[132,90,60],[166,120,84]],lip:[150,210,110],moss:[70,140,60]});
 rmTerrace('sky',{rects:[[14,0,45,14,1]],stairs:[[20,14,2],[39,14,2]],face:[[150,122,172],[132,106,156],[166,140,188]],lip:[200,240,160],moss:[110,190,90]});
 rmTerrace('ilalim',{rects:[[24,6,41,21,1]],stairs:[[26,21,2],[35,21,2]],face:[[88,76,108],[78,66,98],[98,86,118]],lip:[140,130,162]});
 rmTerrace('kataw',{rects:[[4,0,46,14,1]],stairs:[[12,14,2],[23,14,2],[36,14,2]],face:[[128,100,116],[112,88,104],[142,112,128]],lip:[230,216,190]});
 rmTerrace('deep',{rects:[[2,0,61,18,1]],stairs:[[10,18,2],[30,18,2],[58,18,2]],face:[[128,100,116],[112,88,104],[142,112,128]],lip:[230,216,190]});
+/* story pieces that must wait for the story */
+RM.sea_coral.pzs[0].st=4;RM.sea_coral.pzs[0].fn=()=>{stClue('sea','The basin filled and the old logs floated up into a bridge.');stGo('sea',5)};
+RM.sea_galleon.pzs[0].st=5;RM.sea_galleon.pzs[1].st=6;RM.sea_palace.pzs[0].st=7;RM.cave_mines.pzs[0].st=2;
+RM.sky_spire.pzs[0].st=4;RM.cave_embers.pzs[0].st=5;RM.cave_embers.pzs[1].st=6;RM.cave_embers.pzs[2].st=6;
+rmQuestUI();
 
 /* ---------- registry, lands and crops (shared data) ---------- */
 let regDocs=new Map(),landDocs=new Map();

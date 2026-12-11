@@ -173,7 +173,8 @@ function rmBirNew(){if(RXS.bir)return;RXS.bir=1;
     for(let k=0;k<24;k++){const a=k/24*6.283;P(112+Math.cos(a)*94,82+Math.sin(a)*33,8,3,'#8a5a20')}for(const x of[94,130]){H.ell(x,76,13,16,RMO);H.ell(x,76,12,15,'#ffe8a0');P(x-4,67,4,4,'#ffffff')}})}
 
 /* ---------- props per realm ---------- */
-RM_PROPS.common={palm:v=>{beachSprites();return{img:()=>PALMS[v%PALMS.length],w:40,h:60,ox:-12,by:1,foot:[0,0,0,0]}}};
+const RM_TABLET=rmCv(28,36,(H,P)=>{P(2,30,24,5,RMO);P(3,31,22,3,'#6a6478');H.box(5,4,18,27,['#c8c4d8','#9a96b0','#6a6684']);P(5,2,18,4,RMO);P(6,3,16,2,'#d8d4e8');for(let y=9;y<27;y+=4)P(8,y,12,1,'#5a5670');P(8,7,6,1,'#5a5670')});
+RM_PROPS.common={tablet:{img:RM_TABLET,w:14,h:18,ox:1,by:1,foot:[0,0,0,0]},palm:v=>{beachSprites();return{img:()=>PALMS[v%PALMS.length],w:40,h:60,ox:-12,by:1,foot:[0,0,0,0]}}};
 RM_PROPS.moon={
   house:v=>({img:()=>MOON_SP.house[v%3],w:64,h:62,by:4,foot:[0,2,3,3],light:[[16,46,22,'200,230,255',.35],[48,46,22,'200,230,255',.35]],hole:[[32,40,46,.7]]}),
   palace:{img:()=>MOON_SP.palace,w:144,h:120,by:7,foot:[0,4,8,6],light:[[72,60,70,'230,236,255',.3]],hole:[[72,70,120,.85]]},

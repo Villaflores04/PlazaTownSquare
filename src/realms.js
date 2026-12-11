@@ -7,7 +7,7 @@
    You can only change level on stairs; ledges let you hop down. Water or light flowing
    over an edge becomes a waterfall automatically.
    ===================================================================== */
-const RM={},RM_IDS=new Set(),RM_NAME={},RM_PARENT={},RM_WET=new Set(),RM_READY={},RMX={hop:null,seen:ls.get('plaza.rmseen',{})};
+const RM={},RM_IDS=new Set(),RM_NAME={},RM_PARENT={},RM_WET=new Set(),RM_READY={},RMX={hop:null,glide:null,fly:0,fx:[],seen:ls.get('plaza.rmseen',{})};
 const K_GROUND=0,K_PATH=1,K_LIQ=2,K_PLAZA=3,K_G2=4,K_BRIDGE=5,K_WALL=8,K_VOID=9;
 SOLID.add(40);SOLID.add(42);
 /* ---------- building the map from its description ---------- */
@@ -139,10 +139,12 @@ function rmAcc(t,n){const x=n.x,y=n.y-25;switch(n.acc){
 function rmDefine(R){const id=R.id;R.seed=R.seed||[...id].reduce((a,c)=>(a*31+c.charCodeAt(0))%9973,17);
   const s=scene(id,R.w,R.h,26,R.bg||'#000');SC[id]=s;R.s=s;RM[id]=R;RM_IDS.add(id);RM_NAME[id]=R.name;RM_PARENT[id]=R.parent;if(R.wet)RM_WET.add(id);
   rmBuild(R);R.spotObjs=(R.spots||[]).map(([x,y,it],i)=>({id:id+'_s'+i,x,y,it}));
-  for(const n of R.npcs||[]){const N={k:n.k,sc:id,name:n.name,x:n.x*T,y:n.y*T,talk:[n.x*T,(n.y+1.2)*T],o:n.o,rm:1,acc:n.acc,finC:n.finC,lines:n.lines,sell:n.sell,fn:n.fn};NPCS.push(N)}
+  for(const n of R.npcs||[])if(n.board||n.shop){}
+  for(const n of R.npcs||[]){const N=Object.assign({},n,{sc:id,x:n.x*T,y:n.y*T,talk:[n.x*T,(n.y+1.2)*T],rm:1});NPCS.push(N)}
+  if(typeof rmPzInit==='function')rmPzInit(R);
   const TH=RM_THEME[R.realm];
   MSC[id]={paint:()=>rmPaint(R),ready:()=>!!RM_READY[id],indoor:TH.outdoor?0:1,ride:1,
-    ents:t=>rmEnts(R,t),live:(t,cx,cy,vw,vh)=>rmLive(R,t,cx,cy,vw,vh),air:(t,cx,cy,vw,vh)=>{if(TH.air)TH.air(R,t,cx,cy,vw,vh)},
+    ents:t=>rmEnts(R,t),live:(t,cx,cy,vw,vh)=>rmLive(R,t,cx,cy,vw,vh),air:(t,cx,cy,vw,vh)=>{if(TH.air)TH.air(R,t,cx,cy,vw,vh);rmFxDraw(t)},
     glow:(t,cx,cy,vw,vh)=>rmGlow(R,t,cx,cy,vw,vh),lamps:TH.outdoor?R.lampObjs||[]:[],
     signs:(sign,S)=>{for(const[x,y,tx]of R.signs||[])sign(x*T,y*T,tx);for(const n of NPCS)if(n.sc===id)tag(...S(n.x,n.y-36),n.name,false,TH.tagC||'rgba(40,40,90,.9)')},
     lights:()=>{},target:()=>rmTarget(R),edge:(vx,vy)=>rmEdge(R,vx,vy)};
@@ -154,12 +156,13 @@ function rmEnts(R,t){const L=[];if(R.wayObj)L.push({way:R.wayObj,y:R.wayObj.y});
   for(const e of R.anim||[])L.push({mdraw:()=>e.draw(t),y:e.y});
   for(const o of R.spotObjs||[])if(isleReady(o))L.push({mdraw:()=>rmDrawSpot(t,o,R),y:o.y*T});
   for(const r of RM_RELICS)if(r.sc===R.id&&!rmHasRelic(r))L.push({mdraw:()=>rmDrawRelic(t,r),y:r.y*T});
-  for(const n of NPCS)if(n.sc===R.id){L.push({npc:n,y:n.y});if(n.acc)L.push({mdraw:()=>rmAcc(t,n),y:n.y+.05})}
+  for(const n of NPCS)if(n.sc===R.id&&(!n.show||n.show())){L.push({npc:n,y:n.y});if(n.acc)L.push({mdraw:()=>rmAcc(t,n),y:n.y+.05})}
+  L.push(...rmPzEnts(t,R),...rmShadowEnts(t,R));for(const a of R.acts||[])if(a.draw&&(!a.ok||a.ok()))L.push({mdraw:()=>a.draw(t,a),y:a.y*T+(a.dy||0)});
   return L}
 function rmDrawSpot(t,o,R){const x=o.x*T,y=o.y*T,b=Math.sin(t/420+o.x)*.7,c=RM_THEME[R.realm].spotC||'255,255,255';ctx.fillStyle='rgba(0,0,0,.28)';ctx.beginPath();ctx.ellipse(x,y+1,4,1.4,0,0,6.283);ctx.fill();
   const it=ITEMS[o.it];ctx.font='8px sans-serif';ctx.textAlign='center';ctx.fillText(it?it.e:'✦',x,y-1+b);ctx.textAlign='left';
   const a=.35+.3*Math.sin(t/300+o.y);ctx.fillStyle=`rgba(${c},${a.toFixed(2)})`;ctx.fillRect(x-.5,y-11+b,1,3);ctx.fillRect(x-1.5,y-10+b,3,1)}
-function rmTarget(R){for(const o of R.spotObjs||[]){if(!isleReady(o))continue;if(Math.hypot(me.x-o.x*T,me.y-o.y*T)<16)return{kind:'isle',spot:o,label:'Gather'}}
+function rmTarget(R){{const pt=rmPzTarget(R);if(pt)return pt}for(const o of R.spotObjs||[]){if(!isleReady(o))continue;if(Math.hypot(me.x-o.x*T,me.y-o.y*T)<16)return{kind:'isle',spot:o,label:'Gather'}}
   for(const r of RM_RELICS)if(r.sc===R.id&&!rmHasRelic(r)&&Math.hypot(me.x-r.x*T,me.y-r.y*T)<18)return{kind:'rm',label:'Pick up',fn:()=>rmTakeRelic(r)};
   for(const a of R.acts||[])if(Math.hypot(me.x-a.x*T,me.y-a.y*T)<(a.r||22)&&(!a.ok||a.ok()))return{kind:'rm',label:typeof a.label==='function'?a.label():a.label,fn:a.fn};
   return null}
@@ -169,6 +172,8 @@ function rmEdge(R,vx,vy){if(RMX.hop)return 1;
     if(ok){rmGo(ex.to,ex.at,ex.d);return 1}}return 0}
 function rmGo(id,at,d){const R=RM[id];goScene(id,at[0]*T,at[1]*T,d==null?0:d);if(R&&!RMX.seen[id]){RMX.seen[id]=1;ls.set('plaza.rmseen',RMX.seen);addLog('Plaza',R.hello||('You arrive at '+R.name+'.'),true,true)}}
 function rmLive(R,t,cx,cy,vw,vh){const TH=RM_THEME[R.realm];
+  if(R.pzW!==wal()){R.pzW=wal();rmApplyPZ(R)}
+  if(RMX.glide&&me.scene===R.id){const G=RMX.glide,k=Math.min(1,(performance.now()-G.t0)/900);me.x=G.x0+(G.x1-G.x0)*k;me.y=G.y0+(G.y1-G.y0)*k;if(k>=1){RMX.glide=null;RMX.fly=0;lastKey=''}}
   if(RMX.hop&&me.scene===R.id){const k=Math.min(1,(performance.now()-RMX.hop.t0)/260);me.x=RMX.hop.x;me.y=RMX.hop.y0+(RMX.hop.y1-RMX.hop.y0)*k;if(k>=1){RMX.hop=null;lastKey=''}}
   if(TH.live)TH.live(R,t,cx,cy,vw,vh);if(R.liveFx)R.liveFx(t,cx,cy,vw,vh);rmSafety(R);
   /* liquid shimmer and falls */
@@ -178,7 +183,7 @@ function rmLive(R,t,cx,cy,vw,vh){const TH=RM_THEME[R.realm];
 function rmSafety(R){if(me.scene!==R.id||!entered)return;
   if(R.wet&&me.mount!=='magindara'){if(hasStone('magindara')){if(LGOUT)LGOUT=null;mountLegend('magindara',true);if(me.mount==='magindara'){toast('🦎 Your Axolotl swims to you','Its glow lets you breathe under the sea.');return}}
     goScene('c',(PIER.x0+PIER.x1+1)/2*T,(PIER.y1-.4)*T,3);toast('Splash!','You cannot breathe under the sea without the Abyssal Axolotl. A bangka pulled you back to the pier.');return}
-  if(!skyborne()&&!RMX.hop&&blocked(R.s,me.x,me.y)){const[x,y]=safeSpot(R.s,me.x,me.y);me.x=x;me.y=y}}
+  if(!skyborne()&&!RMX.hop&&!RMX.glide&&blocked(R.s,me.x,me.y)){const[x,y]=safeSpot(R.s,me.x,me.y);me.x=x;me.y=y}}
 /* darkness with pools of light for night realms; warm lamp glows for all */
 let RMDK=null;
 function rmGlow(R,t,cx,cy,vw,vh){const TH=RM_THEME[R.realm],ts=t/1000;ctx.globalCompositeOperation='lighter';
